@@ -45,6 +45,7 @@ import { quotesRoutes } from './routes/quotes.js';
 import { earningsRoutes } from './routes/earnings.js';
 import { explainRoutes } from './routes/explain.js';
 import { cvrfRoutes } from './routes/cvrf.js';
+import { darwinRoutes } from './routes/darwin.js';
 import { mlRoutes } from './routes/ml.js';
 import { optionsRoutes } from './routes/options.js';
 import { taxRoutes } from './routes/tax.js';
@@ -236,6 +237,7 @@ export async function buildApp(
   app.register(earningsRoutes, ctx);
   app.register(explainRoutes, ctx);
   app.register(cvrfRoutes, ctx);
+  app.register(darwinRoutes, ctx);
   app.register(mlRoutes, ctx);
   app.register(optionsRoutes, ctx);
   app.register(taxRoutes, ctx);

@@ -25,6 +25,7 @@ import { RegimeTimeline } from './RegimeTimeline';
 import { MetaPromptCard } from './MetaPromptCard';
 import { BeliefConstellation } from './BeliefConstellation';
 import { ConvictionTimeline } from './ConvictionTimeline';
+import { DarwinImmunePanel } from './DarwinImmunePanel';
 
 export function CVRFDashboard() {
   const { isLoading, isError, beliefs, episodes, refetch } = useCVRFDashboard();
@@ -91,6 +92,11 @@ export function CVRFDashboard() {
           single child failure (e.g. malformed API payload) shows a localized
           error rail instead of taking down the whole CVRF page. */}
       {!hasNoData && <div className="space-y-6 animate-stagger">
+        {/* Row 0: Live Darwin-Immune Phase 2B Burstiness & Crowding Gate */}
+        <SectionErrorBoundary sectionName="Darwin-Immune Gate">
+          <DarwinImmunePanel />
+        </SectionErrorBoundary>
+
         {/* Row 1: Performance Chart (Full Width) */}
         <SectionErrorBoundary sectionName="Episode Performance">
           <EpisodePerformanceChart />

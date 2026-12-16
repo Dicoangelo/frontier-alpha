@@ -3,6 +3,9 @@ import { BeliefUpdater } from '../../src/cvrf/BeliefUpdater.js';
 import {
   benjaminiHochbergFDR,
   centerFactorAdjustments,
+  computeCrowdingR0,
+  pearsonCorrelation,
+  quarantineCrowdedFactors,
   runDeadSalmonFalsificationGate,
 } from '../../src/cvrf/FalsificationGate.js';
 import type { Episode, EpisodeComparison, MetaPrompt } from '../../src/cvrf/types.js';
@@ -246,5 +249,118 @@ describe('CVRF FalsificationGate (arXiv:2512.18792 + arXiv:2609.20807)', () => {
     expect(factorUpdates[0].field).toBe('factorWeights.momentum');
     expect(factorUpdates[0].metaPrompt).toContain('[FDR q=');
     expect((newBeliefs.factorWeights.get('momentum') ?? 0) > 0.2).toBe(true);
+  });
+
+  it('quarantineCrowdedFactors eliminates correlated clone factors and drops crowding R0 to 0', () => {
+    const mom = [0.060, 0.045, 0.072, 0.051, 0.068, 0.044, 0.063, 0.049, 0.075, 0.056];
+    const momClone = mom.map((v, i) => v - 0.012 + (i % 2 === 0 ? 0.0004 : -0.0004));
+    const val = [0.044, 0.067, 0.048, 0.071, 0.045, 0.069, 0.046, 0.072, 0.049, 0.065];
+    const valClone = val.map((v, i) => v - 0.010 + (i % 2 === 0 ? -0.0003 : 0.0003));
+
+    expect(pearsonCorrelation(mom, momClone)).toBeGreaterThan(0.95);
+    expect(pearsonCorrelation(mom, val)).toBeLessThan(0.2);
+
+    const series = new Map<string, number[]>([
+      ['momentum', mom],
+      ['momentum_clone', momClone],
+      ['value', val],
+      ['value_clone', valClone],
+    ]);
+
+    const r0Initial = computeCrowdingR0(['momentum', 'momentum_clone', 'value', 'value_clone'], series, 0.85);
+    expect(r0Initial.r0).toBe(2.5);
+    expect(r0Initial.crowdedPairs).toHaveLength(2);
+
+    const res = quarantineCrowdedFactors(['momentum', 'momentum_clone', 'value', 'value_clone'], series, 0.85);
+    expect(res.r0Before).toBe(2.5);
+    expect(res.r0After).toBe(0);
+    expect(res.kept).toEqual(['momentum', 'value']);
+    expect(res.quarantined).toHaveLength(2);
+    expect(res.quarantined[0].factor).toBe('momentum_clone');
+    expect(res.quarantined[0].cloneOf).toBe('momentum');
+    expect(res.quarantined[1].factor).toBe('value_clone');
+    expect(res.quarantined[1].cloneOf).toBe('value');
+  });
+
+  it('BeliefUpdater with enableCrowdingQuarantine promotes uncorrelated alpha while quarantining correlated clones', () => {
+    const mom = [0.060, 0.045, 0.072, 0.051, 0.068, 0.044, 0.063, 0.049, 0.075, 0.056];
+    // Constant shift preserves Pearson r = 1.0 while yielding strictly lower z-score than momentum
+    const qualityClone = mom.map((v) => v - 0.012);
+    const val = [0.044, 0.067, 0.048, 0.071, 0.045, 0.069, 0.046, 0.072, 0.049, 0.065];
+
+    const series = new Map<string, number[]>([
+      ['momentum', mom],
+      ['quality', qualityClone],
+      ['value', val],
+      ['volatility', [-0.003, 0.002, -0.002, 0.003, -0.001, 0.002, -0.002, 0.001, -0.002, 0.002]],
+      ['sentiment', [0.002, -0.001, 0.001, -0.002, 0.001, -0.001, 0.002, -0.002, 0.001, -0.001]],
+    ]);
+
+    const metaPrompt: MetaPrompt = {
+      optimizationDirection: 'Promote uncorrelated alpha and quarantine crowded clones',
+      keyLearnings: ['Momentum and value independently outperformed; quality duplicated momentum'],
+      factorAdjustments: new Map([
+        ['momentum', 0.25],
+        ['quality', 0.22],
+        ['value', 0.20],
+        ['volatility', 0.05],
+        ['sentiment', 0.05],
+      ]),
+      riskGuidance: 'maintain',
+      timingInsights: 'maintain',
+      generatedAt: new Date(),
+    };
+
+    // Baseline check: with quarantine off, crowding R0 is reported diagnostically and all 3 pass
+    const diagUpdater = new BeliefUpdater({
+      enableDeadSalmonFDR: true,
+      enableScoreCentering: true,
+      enableCrowdingQuarantine: false,
+      crowdingCorrCap: 0.85,
+      fdrAlpha: 0.05,
+      fdrPermutations: 200,
+      fdrSeed: 42,
+    });
+    diagUpdater.updateBeliefs(makeComparison(), [], metaPrompt, undefined, series);
+    const diagReport = diagUpdater.getLastFalsificationReport();
+    expect(diagReport?.passedFactors).toEqual(['momentum', 'quality', 'value']);
+    expect(diagReport?.crowdingR0Before).toBe(1.25);
+    expect(diagReport?.crowdingR0After).toBe(1.25);
+
+    // Active quarantine: drops quality clone so residual crowding R0 = 0
+    const immuneUpdater = new BeliefUpdater({
+      enableDeadSalmonFDR: true,
+      enableScoreCentering: true,
+      enableCrowdingQuarantine: true,
+      crowdingCorrCap: 0.85,
+      fdrAlpha: 0.05,
+      fdrPermutations: 200,
+      fdrSeed: 42,
+    });
+    const { updates } = immuneUpdater.updateBeliefs(
+      makeComparison(),
+      [],
+      metaPrompt,
+      undefined,
+      series
+    );
+
+    const report = immuneUpdater.getLastFalsificationReport();
+    expect(report?.verdict).toBe('VERIFIED');
+    expect(report?.passedFactors).toEqual(['momentum', 'value']);
+    expect(report?.crowdingR0Before).toBe(1.25);
+    expect(report?.crowdingR0After).toBe(0);
+    expect(report?.quarantinedCrowdedFactors).toHaveLength(1);
+    expect(report?.quarantinedCrowdedFactors[0].factor).toBe('quality');
+    expect(report?.quarantinedCrowdedFactors[0].cloneOf).toBe('momentum');
+    expect(
+      report?.factorResults.find((r) => r.factor === 'quality')?.quarantinedAsCloneOf
+    ).toBe('momentum');
+
+    const factorUpdates = updates.filter((u) => String(u.field).startsWith('factorWeights.'));
+    expect(factorUpdates.map((u) => u.field).sort()).toEqual([
+      'factorWeights.momentum',
+      'factorWeights.value',
+    ]);
   });
 });

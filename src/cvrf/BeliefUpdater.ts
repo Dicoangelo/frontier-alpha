@@ -223,6 +223,8 @@ export class BeliefUpdater {
         seed: this.config.fdrSeed ?? 42,
         factorSeries: factorObservationSeries,
         centerScores: this.config.enableScoreCentering ?? true,
+        enableCrowdingQuarantine: this.config.enableCrowdingQuarantine ?? false,
+        crowdingCorrCap: this.config.crowdingCorrCap ?? 0.85,
       });
       this.lastFalsificationReport = report;
       const gated = new Map<string, number>();
@@ -659,6 +661,8 @@ export class BeliefUpdater {
       seed: this.config.fdrSeed ?? 42,
       factorSeries: factorObservationSeries,
       centerScores: this.config.enableScoreCentering ?? true,
+      enableCrowdingQuarantine: this.config.enableCrowdingQuarantine ?? false,
+      crowdingCorrCap: this.config.crowdingCorrCap ?? 0.85,
     });
   }
 

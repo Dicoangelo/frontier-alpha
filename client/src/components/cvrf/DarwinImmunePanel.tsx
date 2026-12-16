@@ -1,15 +1,20 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
   Check,
   ChevronDown,
   ChevronUp,
   Copy,
   ExternalLink,
   FlaskConical,
+  Info,
   RefreshCw,
   ShieldCheck,
+  X,
 } from 'lucide-react';
 
 export interface DarwinHolding {
@@ -95,6 +100,16 @@ export interface FalsificationApiReport {
 }
 
 type FalsificationPresetId = 'dead-salmon' | 'crowded-clone' | 'orthogonal-alpha';
+type GlossaryTermId = 'har-rv' | 'kim-jo-bn' | 'bh-fdr' | 'crowding-r0';
+type SleeveFilter = 'all' | 'core-equity' | 'defensive-reserve';
+type BlotterSortKey = 'weight' | 'allocatedUsd' | 'ticker';
+type SortDirection = 'asc' | 'desc';
+
+interface GlossaryEntry {
+  id: GlossaryTermId;
+  label: string;
+  definition: string;
+}
 
 interface FalsificationPreset {
   id: FalsificationPresetId;
@@ -112,6 +127,12 @@ interface FalsificationPreset {
   };
 }
 
+interface ToastNotification {
+  id: number;
+  tone: 'success' | 'info' | 'warning';
+  message: string;
+}
+
 const CAPITAL_PRESETS: ReadonlyArray<{ label: string; value: number }> = [
   { label: '$25K', value: 25000 },
   { label: '$50K', value: 50000 },
@@ -119,10 +140,46 @@ const CAPITAL_PRESETS: ReadonlyArray<{ label: string; value: number }> = [
   { label: '$250K', value: 250000 },
 ];
 
+const GLOSSARY_ENTRIES: ReadonlyArray<GlossaryEntry> = [
+  {
+    id: 'har-rv',
+    label: 'HAR-RV',
+    definition:
+      'Heterogeneous Autoregressive Realized Volatility blends 1d, 4d, 16d, and 64d trailing shocks to scale equity exposure smoothly with zero look-ahead.',
+  },
+  {
+    id: 'kim-jo-bn',
+    label: 'Kim-Jo B_n',
+    definition:
+      'Finite-sample point-process burstiness index (-1 periodic, 0 Poisson, +1 clustered bursts). Values above +0.16 alongside high 21d shock density trigger a defensive haircut.',
+  },
+  {
+    id: 'bh-fdr',
+    label: 'BH-FDR',
+    definition:
+      'Benjamini-Hochberg False Discovery Rate step-up correction combined with sign-flip permutations and a zero-signal Dead-Salmon decoy control at alpha = 0.05.',
+  },
+  {
+    id: 'crowding-r0',
+    label: 'Crowding R0=0',
+    definition:
+      'Epidemiological crowding index counting correlated clone pairs above correlation cap r. Greedy quarantine isolates weaker clones until residual R0 drops to 0.00.',
+  },
+];
+
+const SLEEVE_FILTERS: ReadonlyArray<{ id: SleeveFilter; label: string }> = [
+  { id: 'all', label: 'All' },
+  { id: 'core-equity', label: 'Core Equity' },
+  { id: 'defensive-reserve', label: 'Defensive Reserve' },
+];
+
 const DARWIN_DECK_URL = 'https://darwin.metaventionsai.com';
 const EFFECTIVE_BETS_DARWIN = 2.82;
 const EFFECTIVE_BETS_BASELINE = 1.74;
 const BN_DEFENSIVE_THRESHOLD = 0.16;
+
+const FOCUS_RING_CLASS =
+  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/85 focus-visible:ring-offset-1 focus-visible:ring-offset-black';
 
 const FALSIFICATION_PRESETS: ReadonlyArray<FalsificationPreset> = [
   {
@@ -216,6 +273,10 @@ function formatShares(holding: DarwinHolding): string {
   return '-';
 }
 
+function isDefensiveSleeveHolding(holding: DarwinHolding): boolean {
+  return holding.tier === 'MACRO_HEDGE' || holding.ticker === 'SHY';
+}
+
 function sleeveChipClass(tier: string): string {
   switch (tier) {
     case 'MACRO_HEDGE':
@@ -233,6 +294,52 @@ function sleeveChipClass(tier: string): string {
 
 function formatSleeveLabel(tier: string): string {
   return tier.replace(/_/g, ' ');
+}
+
+function buildPlainEnglishRegimeVerdict(
+  status: 'RISK_ON_VOL_MANAGED' | 'DEFENSIVE_HAIRCUT',
+  harVolPct: number,
+  burstinessBn: number,
+  grossPct: number,
+  reservePct: number
+): string {
+  const bnLabel = `${burstinessBn >= 0 ? '+' : ''}${burstinessBn.toFixed(2)}`;
+  if (status === 'DEFENSIVE_HAIRCUT') {
+    return `HAR-RV vol (${harVolPct.toFixed(1)}%) and clustered shock burstiness (B_n ${bnLabel}) trigger a defensive haircut: cap equity at ${grossPct}% and park ${reservePct}% in GLD/SHY reserve (dryRun: true).`;
+  }
+  if (reservePct > 0) {
+    return `Shock burstiness remains contained (B_n ${bnLabel}) while HAR-RV (${harVolPct.toFixed(1)}%) guides continuous vol scaling: hold ${grossPct}% equity and ${reservePct}% GLD/SHY cushion (dryRun: true).`;
+  }
+  return `Volatility (${harVolPct.toFixed(1)}%) and shock burstiness (B_n ${bnLabel}) remain calm: maintain full 100% Chokepoint Barbell equity sizing (dryRun: true).`;
+}
+
+function buildPlainEnglishFalsificationSummary(params: {
+  verdict: string;
+  passedCount: number;
+  rejectedCount: number;
+  decoyPassed: boolean;
+  r0Before: number;
+  r0After: number;
+  quarantinedCount: number;
+}): string {
+  const totalTested = params.passedCount + params.rejectedCount;
+  const decoyPhrase = params.decoyPassed
+    ? 'Synthetic Dead-Salmon decoy leaked (gate halted).'
+    : '1 synthetic Dead-Salmon decoy blocked (0 false discoveries).';
+
+  let crowdingPhrase: string;
+  if (params.r0Before > 0 && params.r0After === 0) {
+    crowdingPhrase = `Crowding Quarantine isolated ${params.quarantinedCount} correlated clone${params.quarantinedCount === 1 ? '' : 's'}, driving residual R0 from ${params.r0Before.toFixed(2)} to 0.00.`;
+  } else if (params.r0After === 0) {
+    crowdingPhrase = 'Zero correlated clone pairs exceeded cap (crowding R0 held at 0.00).';
+  } else {
+    crowdingPhrase = `Residual crowding R0 stands at ${params.r0After.toFixed(2)} (from ${params.r0Before.toFixed(2)}).`;
+  }
+
+  if (params.verdict === 'VERIFIED' && params.passedCount > 0) {
+    return `${params.passedCount} of ${totalTested} orthogonal signal${params.passedCount === 1 ? '' : 's'} survived BH-FDR gating. ${decoyPhrase} ${crowdingPhrase}`;
+  }
+  return `0 of ${totalTested} candidate signals survived BH-FDR gating (blocked as noise). ${decoyPhrase} ${crowdingPhrase}`;
 }
 
 interface Phase2BGaugeProps {
@@ -285,7 +392,7 @@ function Phase2BDualMetricGauge({
         <p className="mono text-[10px] tracking-[0.22em] uppercase text-gray-400">
           Phase 2B Dual-Metric Telemetry Gauge
         </p>
-        <div className="flex flex-wrap items-center gap-3 mono text-[10px] text-gray-400">
+        <div className="flex flex-wrap items-center gap-3 mono text-[10px] text-gray-400 tabular-nums">
           <span>
             21d Shock Density:{' '}
             <strong className="text-gray-200">{(shockDensity21d * 100).toFixed(1)}%</strong>
@@ -350,7 +457,6 @@ function Phase2BDualMetricGauge({
           {harVolPct.toFixed(2)}%
         </text>
 
-        {/* Base rail */}
         <rect
           x={trackX}
           y="26"
@@ -361,7 +467,6 @@ function Phase2BDualMetricGauge({
           stroke="rgba(255, 255, 255, 0.1)"
           strokeWidth="1"
         />
-        {/* q90 elevated shock zone */}
         <rect
           x={q90X}
           y="27"
@@ -370,7 +475,6 @@ function Phase2BDualMetricGauge({
           rx="6"
           fill="rgba(251, 191, 36, 0.12)"
         />
-        {/* Active HAR-RV fill */}
         <rect
           x={trackX}
           y="27"
@@ -379,7 +483,6 @@ function Phase2BDualMetricGauge({
           rx="8"
           fill={volAboveQ90 ? 'url(#darwin-har-alert)' : 'url(#darwin-har-grad)'}
         />
-        {/* q90 threshold marker */}
         <line
           x1={q90X}
           y1="21"
@@ -397,7 +500,6 @@ function Phase2BDualMetricGauge({
           stroke={volAboveQ90 ? 'var(--chart-accent)' : 'var(--brand-cyan)'}
           strokeWidth="2"
         />
-        {/* Vol axis labels */}
         <text x={trackX} y="62" fill="rgb(156, 163, 175)" fontSize="10" fontFamily="var(--font-mono)">
           0%
         </text>
@@ -432,7 +534,6 @@ function Phase2BDualMetricGauge({
           {volAboveQ90 ? 'ABOVE q90' : 'BELOW q90'}
         </text>
 
-        {/* Divider */}
         <line
           x1={trackX}
           y1="78"
@@ -466,7 +567,6 @@ function Phase2BDualMetricGauge({
           {burstinessBn.toFixed(4)}
         </text>
 
-        {/* Bipolar rail */}
         <rect
           x={trackX}
           y="108"
@@ -477,7 +577,6 @@ function Phase2BDualMetricGauge({
           stroke="rgba(255, 255, 255, 0.1)"
           strokeWidth="1"
         />
-        {/* Burst caution zone > +0.16 */}
         <rect
           x={bnThresholdX}
           y="109"
@@ -486,7 +585,6 @@ function Phase2BDualMetricGauge({
           rx="6"
           fill="rgba(168, 85, 247, 0.18)"
         />
-        {/* Active B_n bar from 0 */}
         <rect
           x={bnBarX}
           y="109"
@@ -495,7 +593,6 @@ function Phase2BDualMetricGauge({
           rx="5"
           fill={burstinessBn >= 0 ? 'url(#darwin-bn-burst)' : 'url(#darwin-bn-calm)'}
         />
-        {/* Zero Poisson centerline */}
         <line
           x1={bnZeroX}
           y1="104"
@@ -504,7 +601,6 @@ function Phase2BDualMetricGauge({
           stroke="rgba(255, 255, 255, 0.35)"
           strokeWidth="1.5"
         />
-        {/* Defensive threshold at +0.16 */}
         <line
           x1={bnThresholdX}
           y1="103"
@@ -514,7 +610,6 @@ function Phase2BDualMetricGauge({
           strokeWidth="2"
           strokeDasharray="3 2"
         />
-        {/* Active B_n needle reticle */}
         <circle
           cx={bnValueX}
           cy="117"
@@ -524,7 +619,6 @@ function Phase2BDualMetricGauge({
           strokeWidth="2"
         />
 
-        {/* Bipolar scale labels */}
         <text x={trackX} y="146" fill="rgb(156, 163, 175)" fontSize="10" fontFamily="var(--font-mono)">
           -1.0 Periodic
         </text>
@@ -585,11 +679,31 @@ export function DarwinImmunePanel() {
   const [falsifyError, setFalsifyError] = useState<string | null>(null);
   const [lastPresetRan, setLastPresetRan] = useState<string | null>(null);
 
+  const [openGlossary, setOpenGlossary] = useState<GlossaryTermId | null>(null);
+
   const [blotterOpen, setBlotterOpen] = useState<boolean>(false);
+  const [sleeveFilter, setSleeveFilter] = useState<SleeveFilter>('all');
+  const [sortKey, setSortKey] = useState<BlotterSortKey>('weight');
+  const [sortDir, setSortDir] = useState<SortDirection>('desc');
   const [copiedJson, setCopiedJson] = useState<boolean>(false);
+  const [toast, setToast] = useState<ToastNotification | null>(null);
 
   const falsifyAbortRef = useRef<AbortController | null>(null);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const toastCounterRef = useRef<number>(0);
+  const glossaryContainerRef = useRef<HTMLDivElement | null>(null);
+
+  const pushToast = (message: string, tone: ToastNotification['tone'] = 'success') => {
+    toastCounterRef.current += 1;
+    setToast({ id: toastCounterRef.current, tone, message });
+    if (toastTimerRef.current) {
+      clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = setTimeout(() => {
+      setToast(null);
+    }, 3600);
+  };
 
   useEffect(() => {
     const controller = new AbortController();
@@ -620,18 +734,78 @@ export function DarwinImmunePanel() {
   }, [capital]);
 
   useEffect(() => {
+    if (!openGlossary) return;
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setOpenGlossary(null);
+      }
+    };
+    const handlePointerDown = (event: MouseEvent) => {
+      if (
+        glossaryContainerRef.current &&
+        event.target instanceof Node &&
+        !glossaryContainerRef.current.contains(event.target)
+      ) {
+        setOpenGlossary(null);
+      }
+    };
+
+    document.addEventListener('keydown', handleKeyDown);
+    document.addEventListener('mousedown', handlePointerDown);
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown);
+      document.removeEventListener('mousedown', handlePointerDown);
+    };
+  }, [openGlossary]);
+
+  useEffect(() => {
     return () => {
       falsifyAbortRef.current?.abort();
       if (copyTimerRef.current) {
         clearTimeout(copyTimerRef.current);
       }
+      if (toastTimerRef.current) {
+        clearTimeout(toastTimerRef.current);
+      }
     };
   }, []);
+
+  const holdings = data?.holdings;
+  const filteredAndSortedHoldings = useMemo(() => {
+    if (!holdings) return [];
+    const filtered = holdings.filter((h) => {
+      if (sleeveFilter === 'core-equity') return !isDefensiveSleeveHolding(h);
+      if (sleeveFilter === 'defensive-reserve') return isDefensiveSleeveHolding(h);
+      return true;
+    });
+
+    return [...filtered].sort((a, b) => {
+      let cmp = 0;
+      if (sortKey === 'ticker') {
+        cmp = a.ticker.localeCompare(b.ticker);
+      } else if (sortKey === 'allocatedUsd') {
+        cmp = a.allocatedUsd - b.allocatedUsd;
+      } else {
+        cmp = a.regimeAdjustedWeight - b.regimeAdjustedWeight;
+      }
+      return sortDir === 'asc' ? cmp : -cmp;
+    });
+  }, [holdings, sleeveFilter, sortKey, sortDir]);
 
   const handleSelectCapital = (nextCapital: number) => {
     if (nextCapital === capital) return;
     setIsUpdatingCapital(true);
     setCapital(nextCapital);
+  };
+
+  const handleToggleSort = (nextKey: BlotterSortKey) => {
+    if (sortKey === nextKey) {
+      setSortDir((prev) => (prev === 'desc' ? 'asc' : 'desc'));
+      return;
+    }
+    setSortKey(nextKey);
+    setSortDir(nextKey === 'ticker' ? 'asc' : 'desc');
   };
 
   const activePreset =
@@ -668,6 +842,10 @@ export function DarwinImmunePanel() {
       if (json.success && json.data) {
         setFalsifyResult(json.data);
         setLastPresetRan(activePreset.label);
+        pushToast(
+          `Falsification complete (${activePreset.label}): ${json.data.verdict} (${json.data.passedFactors.length} passed, ${json.data.rejectedFactors.length} rejected, R0 ${json.data.crowdingR0Before.toFixed(2)} -> ${json.data.crowdingR0After.toFixed(2)}).`,
+          json.data.verdict === 'VERIFIED' ? 'success' : 'warning'
+        );
       } else {
         setFalsifyError(json.error?.message ?? 'Falsification gate returned invalid payload');
       }
@@ -728,6 +906,10 @@ export function DarwinImmunePanel() {
         await navigator.clipboard.writeText(text);
       }
       setCopiedJson(true);
+      pushToast(
+        `Copied dryRun:true Rebalance JSON (${data.holdings.length} positions, ${formatUsd(data.capitalUsd)}) to clipboard.`,
+        'success'
+      );
       if (copyTimerRef.current) {
         clearTimeout(copyTimerRef.current);
       }
@@ -736,6 +918,7 @@ export function DarwinImmunePanel() {
       }, 2000);
     } catch {
       setCopiedJson(false);
+      pushToast('Clipboard unavailable. Expand blotter to inspect dryRun:true sizing.', 'warning');
     }
   };
 
@@ -776,7 +959,7 @@ export function DarwinImmunePanel() {
           href={DARWIN_DECK_URL}
           target="_blank"
           rel="noreferrer"
-          className="px-3 py-1.5 rounded-lg text-xs font-semibold border text-gray-100 hover:border-purple-400/50 transition-colors inline-flex items-center gap-1.5 self-start sm:self-auto"
+          className={`px-3 py-1.5 rounded-lg text-xs font-semibold border text-gray-100 hover:border-purple-400/50 transition-colors motion-reduce:transition-none inline-flex items-center gap-1.5 self-start sm:self-auto ${FOCUS_RING_CLASS}`}
           style={{
             borderColor: 'rgba(255, 255, 255, 0.14)',
             background: 'rgba(16, 17, 27, 0.82)',
@@ -795,13 +978,31 @@ export function DarwinImmunePanel() {
   const grossPct = Math.round(data.regime.grossEquityScale * 100);
   const reservePct = Math.max(0, 100 - grossPct);
   const grossDollars = Math.round(data.capitalUsd * data.regime.grossEquityScale);
-  const reserveDollars = Math.max(0, data.capitalUsd - grossDollars);
-  const goldSharePct = Math.round((data.regime.defensiveGoldShare ?? 0.716) * 100);
+  const protectionDeltaUsd = Math.max(0, Math.round(data.capitalUsd * data.regime.defensiveReserveScale));
+  const goldRatio = data.regime.defensiveGoldShare ?? 0.716;
+  const goldSharePct = Math.round(goldRatio * 100);
   const tbillSharePct = Math.max(0, 100 - goldSharePct);
+  const protectionGoldUsd = Math.round(protectionDeltaUsd * goldRatio);
+  const protectionShyUsd = Math.max(0, protectionDeltaUsd - protectionGoldUsd);
+
+  const plainEnglishVerdict = buildPlainEnglishRegimeVerdict(
+    data.regime.status,
+    data.regime.currentHarVolPct,
+    data.regime.currentBurstinessBn,
+    grossPct,
+    reservePct
+  );
 
   const coreHoldingsCount = data.holdings.filter((h) => h.ticker !== 'SHY').length;
   const hasShyReserve = data.holdings.some((h) => h.ticker === 'SHY');
-  const totalWeightPct = data.holdings.reduce((sum, h) => sum + h.regimeAdjustedWeight * 100, 0);
+  const coreEquityFilterCount = data.holdings.filter((h) => !isDefensiveSleeveHolding(h)).length;
+  const defensiveFilterCount = data.holdings.filter((h) => isDefensiveSleeveHolding(h)).length;
+
+  const visibleWeightPct = filteredAndSortedHoldings.reduce(
+    (sum, h) => sum + h.regimeAdjustedWeight * 100,
+    0
+  );
+  const visibleDollars = filteredAndSortedHoldings.reduce((sum, h) => sum + h.allocatedUsd, 0);
 
   const displayedVerdict = falsifyResult ? falsifyResult.verdict : data.falsificationSummary.verdict;
   const displayedDecoyPassed = falsifyResult
@@ -826,6 +1027,32 @@ export function DarwinImmunePanel() {
     ? falsifyResult.passedFactors
     : data.falsificationSummary.passedFactors;
 
+  const plainFalsificationSummary = buildPlainEnglishFalsificationSummary({
+    verdict: displayedVerdict,
+    passedCount: displayedPassedCount,
+    rejectedCount: displayedRejectedCount,
+    decoyPassed: displayedDecoyPassed,
+    r0Before: displayedR0Before,
+    r0After: displayedR0After,
+    quarantinedCount: displayedQuarantined.length,
+  });
+
+  const renderSortIcon = (key: BlotterSortKey) => {
+    if (sortKey !== key) {
+      return <ArrowUpDown className="w-3 h-3 text-gray-500" aria-hidden="true" />;
+    }
+    return sortDir === 'asc' ? (
+      <ArrowUp className="w-3 h-3 text-sky-300" aria-hidden="true" />
+    ) : (
+      <ArrowDown className="w-3 h-3 text-sky-300" aria-hidden="true" />
+    );
+  };
+
+  const getAriaSort = (key: BlotterSortKey): 'ascending' | 'descending' | 'none' => {
+    if (sortKey !== key) return 'none';
+    return sortDir === 'asc' ? 'ascending' : 'descending';
+  };
+
   return (
     <section
       aria-label="Darwin-Immune Phase 2B Command Panel"
@@ -839,7 +1066,7 @@ export function DarwinImmunePanel() {
     >
       <div className="sovereign-bar absolute inset-x-0 top-0" aria-hidden="true" />
 
-      {/* Top Command Bar + Interactive Capital Allocator */}
+      {/* Top Command Bar */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="flex items-start sm:items-center gap-3">
           <div
@@ -880,7 +1107,7 @@ export function DarwinImmunePanel() {
             href={DARWIN_DECK_URL}
             target="_blank"
             rel="noreferrer"
-            className="px-3 py-1.5 rounded-lg text-xs font-semibold border text-gray-100 hover:border-sky-400/50 hover:text-sky-200 transition-colors inline-flex items-center gap-1.5"
+            className={`px-3 py-1.5 rounded-lg text-xs font-semibold border text-gray-100 hover:border-sky-400/50 hover:text-sky-200 transition-colors motion-reduce:transition-none inline-flex items-center gap-1.5 ${FOCUS_RING_CLASS}`}
             style={{
               borderColor: 'rgba(255, 255, 255, 0.12)',
               background: 'rgba(16, 17, 27, 0.82)',
@@ -891,6 +1118,143 @@ export function DarwinImmunePanel() {
             <ExternalLink className="w-3 h-3 text-gray-400" aria-hidden="true" />
           </a>
         </div>
+      </div>
+
+      {/* Plain-English Regime Verdict + Haircut Protection Delta Strip + Accessible Glossary */}
+      <div
+        className="rounded-xl p-4 border space-y-3"
+        style={{
+          background:
+            'linear-gradient(135deg, rgba(168, 85, 247, 0.1) 0%, rgba(16, 17, 27, 0.86) 55%, rgba(56, 189, 248, 0.08) 100%)',
+          borderColor: 'rgba(168, 85, 247, 0.28)',
+        }}
+      >
+        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+          <div className="space-y-1">
+            <p className="mono text-[10px] uppercase tracking-[0.22em] text-purple-200">
+              Live Posture Verdict
+            </p>
+            <p
+              data-testid="darwin-plain-verdict"
+              className="text-xs sm:text-sm text-gray-100 leading-relaxed"
+            >
+              {plainEnglishVerdict}
+            </p>
+          </div>
+
+          <div
+            data-testid="haircut-protection-delta"
+            className="rounded-lg px-3.5 py-2.5 border border-amber-400/35 bg-amber-500/12 shrink-0"
+          >
+            <p className="mono text-[10px] uppercase tracking-[0.18em] text-amber-200">
+              Haircut Protection Delta vs 100% Equity
+            </p>
+            <p className="mono text-xs sm:text-sm font-bold text-gray-100 mt-0.5 whitespace-nowrap tabular-nums">
+              {formatUsd(protectionDeltaUsd)} shifted to GLD/SHY
+            </p>
+            <p className="mono text-[10px] text-amber-100/90 mt-0.5 whitespace-nowrap tabular-nums">
+              +{formatUsd(protectionGoldUsd)} GLD / +{formatUsd(protectionShyUsd)} SHY at{' '}
+              {formatUsd(data.capitalUsd)}
+            </p>
+          </div>
+        </div>
+
+        {/* Accessible Inline Metric Glossary Tooltips */}
+        <div
+          ref={glossaryContainerRef}
+          className="pt-2 border-t flex flex-wrap items-center gap-2"
+          style={{ borderColor: 'rgba(255, 255, 255, 0.08)' }}
+        >
+          <span className="mono text-[10px] uppercase tracking-[0.18em] text-gray-400 mr-1">
+            Metric Glossary:
+          </span>
+          {GLOSSARY_ENTRIES.map((entry) => {
+            const isOpen = openGlossary === entry.id;
+            const popoverId = `darwin-glossary-${entry.id}`;
+            return (
+              <div key={entry.id} className="relative">
+                <button
+                  type="button"
+                  aria-expanded={isOpen}
+                  aria-controls={popoverId}
+                  aria-describedby={isOpen ? popoverId : undefined}
+                  onClick={() => setOpenGlossary((prev) => (prev === entry.id ? null : entry.id))}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Escape' && isOpen) {
+                      event.stopPropagation();
+                      setOpenGlossary(null);
+                    }
+                  }}
+                  className={`mono text-[10px] px-2.5 py-1 rounded-full border inline-flex items-center gap-1 transition-colors motion-reduce:transition-none ${FOCUS_RING_CLASS} ${
+                    isOpen
+                      ? 'border-sky-400/70 bg-sky-500/20 text-sky-100'
+                      : 'border-white/15 bg-black/35 text-gray-300 hover:border-purple-400/50 hover:text-white'
+                  }`}
+                >
+                  <Info className="w-3 h-3 text-sky-300" aria-hidden="true" />
+                  <span>{entry.label}</span>
+                </button>
+
+                {isOpen && (
+                  <div
+                    id={popoverId}
+                    role="tooltip"
+                    className="absolute left-0 top-full mt-2 z-20 w-72 max-w-[calc(100vw-3rem)] rounded-lg p-3 border text-xs text-gray-200 shadow-xl"
+                    style={{
+                      background: 'rgba(10, 11, 20, 0.97)',
+                      borderColor: 'rgba(56, 189, 248, 0.45)',
+                      boxShadow: '0 14px 36px -12px rgba(0, 0, 0, 0.85)',
+                    }}
+                  >
+                    <div className="flex items-center justify-between gap-2 mb-1">
+                      <span className="mono text-[10px] font-bold uppercase tracking-[0.16em] text-sky-200">
+                        {entry.label}
+                      </span>
+                      <button
+                        type="button"
+                        aria-label={`Close ${entry.label} glossary`}
+                        onClick={() => setOpenGlossary(null)}
+                        className={`p-0.5 rounded text-gray-400 hover:text-white ${FOCUS_RING_CLASS}`}
+                      >
+                        <X className="w-3 h-3" aria-hidden="true" />
+                      </button>
+                    </div>
+                    <p className="leading-relaxed text-gray-300">{entry.definition}</p>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Accessible Inline Toast Feedback Banner */}
+      <div aria-live="polite" aria-atomic="true">
+        {toast && (
+          <div
+            key={toast.id}
+            role="status"
+            data-testid="darwin-inline-toast"
+            className={`rounded-lg px-3.5 py-2.5 border text-xs flex items-center justify-between gap-3 ${
+              toast.tone === 'warning'
+                ? 'border-amber-400/45 bg-amber-500/15 text-amber-100'
+                : 'border-emerald-400/45 bg-emerald-500/15 text-emerald-100'
+            }`}
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <Check className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span className="mono text-[11px]">{toast.message}</span>
+            </div>
+            <button
+              type="button"
+              aria-label="Dismiss notification"
+              onClick={() => setToast(null)}
+              className={`p-1 rounded hover:bg-white/10 shrink-0 ${FOCUS_RING_CLASS}`}
+            >
+              <X className="w-3.5 h-3.5" aria-hidden="true" />
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Interactive Capital Allocator Bar */}
@@ -907,13 +1271,13 @@ export function DarwinImmunePanel() {
           </span>
           <span
             data-testid="darwin-active-capital"
-            className="mono text-sm font-bold text-purple-300 tabular-nums"
+            className="mono text-sm font-bold text-purple-300 whitespace-nowrap tabular-nums"
           >
             {formatUsd(data.capitalUsd)}
           </span>
           {isUpdatingCapital && (
             <span className="mono text-[10px] text-sky-300 inline-flex items-center gap-1">
-              <RefreshCw className="w-3 h-3 animate-spin" aria-hidden="true" />
+              <RefreshCw className="w-3 h-3 animate-spin motion-reduce:animate-none" aria-hidden="true" />
               Updating...
             </span>
           )}
@@ -932,7 +1296,7 @@ export function DarwinImmunePanel() {
                 type="button"
                 aria-pressed={selected}
                 onClick={() => handleSelectCapital(preset.value)}
-                className={`mono text-xs font-semibold px-3 py-1.5 rounded-lg border transition-all animate-press ${
+                className={`mono text-xs font-semibold px-3 py-1.5 rounded-lg border transition-all motion-reduce:transition-none animate-press ${FOCUS_RING_CLASS} ${
                   selected
                     ? 'border-purple-400/70 bg-purple-500/25 text-white shadow-[0_0_18px_-6px_rgba(168,85,247,0.85)]'
                     : 'border-white/10 bg-black/30 text-gray-300 hover:border-purple-400/40 hover:text-white'
@@ -981,7 +1345,7 @@ export function DarwinImmunePanel() {
               <p className="mono text-[10px] uppercase tracking-[0.2em] text-gray-400">
                 Effective Independent Bets
               </p>
-              <span className="mono text-[10px] px-2 py-0.5 rounded-full border border-sky-400/35 bg-sky-500/15 text-sky-200">
+              <span className="mono text-[10px] px-2 py-0.5 rounded-full border border-sky-400/35 bg-sky-500/15 text-sky-200 whitespace-nowrap tabular-nums">
                 R0 {data.crowding.r0.toFixed(2)}
               </span>
             </div>
@@ -989,7 +1353,7 @@ export function DarwinImmunePanel() {
               <span className="mono text-2xl font-bold text-gray-100 tabular-nums">
                 {EFFECTIVE_BETS_DARWIN.toFixed(2)}
               </span>
-              <span className="mono text-xs text-gray-400">
+              <span className="mono text-xs text-gray-400 tabular-nums">
                 vs {EFFECTIVE_BETS_BASELINE.toFixed(2)} baseline
               </span>
             </div>
@@ -1010,7 +1374,7 @@ export function DarwinImmunePanel() {
               <p className="mono text-[10px] uppercase tracking-[0.2em] text-gray-400">
                 Target Gross Equity Exposure
               </p>
-              <span className="mono text-xs font-bold text-sky-300 tabular-nums">
+              <span className="mono text-xs font-bold text-sky-300 whitespace-nowrap tabular-nums">
                 {grossPct}% Eq / {reservePct}% Res
               </span>
             </div>
@@ -1024,7 +1388,7 @@ export function DarwinImmunePanel() {
               className="h-3 w-full rounded-full overflow-hidden flex border border-white/10 bg-black/50"
             >
               <div
-                className="h-full transition-all duration-300"
+                className="h-full transition-all duration-300 motion-reduce:transition-none"
                 style={{
                   width: `${grossPct}%`,
                   background: 'linear-gradient(90deg, var(--brand-amethyst), var(--brand-cyan))',
@@ -1032,7 +1396,7 @@ export function DarwinImmunePanel() {
               />
               {reservePct > 0 && (
                 <div
-                  className="h-full transition-all duration-300"
+                  className="h-full transition-all duration-300 motion-reduce:transition-none"
                   style={{
                     width: `${reservePct}%`,
                     background: 'linear-gradient(90deg, var(--brand-gold), rgba(215, 178, 109, 0.45))',
@@ -1042,9 +1406,9 @@ export function DarwinImmunePanel() {
             </div>
 
             <div className="flex items-center justify-between gap-2 mt-2 mono text-[10px] text-gray-400 tabular-nums">
-              <span>Equity: {formatUsd(grossDollars)}</span>
-              <span>
-                Reserve: {formatUsd(reserveDollars)} ({goldSharePct}% GLD / {tbillSharePct}% SHY)
+              <span className="whitespace-nowrap">Equity: {formatUsd(grossDollars)}</span>
+              <span className="whitespace-nowrap">
+                Reserve: {formatUsd(protectionDeltaUsd)} ({goldSharePct}% GLD / {tbillSharePct}% SHY)
               </span>
             </div>
           </div>
@@ -1076,13 +1440,13 @@ export function DarwinImmunePanel() {
             type="button"
             onClick={handleRunFalsification}
             disabled={falsifyRunning}
-            className="px-3.5 py-2 rounded-lg text-xs font-semibold text-white border border-purple-400/50 transition-all animate-press disabled:opacity-60 inline-flex items-center justify-center gap-2 self-start md:self-auto"
+            className={`px-3.5 py-2 rounded-lg text-xs font-semibold text-white border border-purple-400/50 transition-all motion-reduce:transition-none animate-press disabled:opacity-60 inline-flex items-center justify-center gap-2 self-start md:self-auto ${FOCUS_RING_CLASS}`}
             style={{
               background: 'linear-gradient(90deg, rgba(123, 44, 255, 0.85), rgba(56, 189, 248, 0.72))',
             }}
           >
             {falsifyRunning ? (
-              <RefreshCw className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+              <RefreshCw className="w-3.5 h-3.5 animate-spin motion-reduce:animate-none" aria-hidden="true" />
             ) : (
               <FlaskConical className="w-3.5 h-3.5" aria-hidden="true" />
             )}
@@ -1105,7 +1469,7 @@ export function DarwinImmunePanel() {
                   type="button"
                   aria-pressed={active}
                   onClick={() => setSelectedPreset(preset.id)}
-                  className={`mono text-[11px] px-3 py-1.5 rounded-lg border transition-colors ${
+                  className={`mono text-[11px] px-3 py-1.5 rounded-lg border transition-colors motion-reduce:transition-none ${FOCUS_RING_CLASS} ${
                     active
                       ? 'border-sky-400/60 bg-sky-500/20 text-sky-100'
                       : 'border-white/10 bg-black/30 text-gray-300 hover:border-purple-400/40 hover:text-white'
@@ -1160,7 +1524,7 @@ export function DarwinImmunePanel() {
             }}
           >
             <p className="mono text-[10px] uppercase text-gray-400">Passed / Rejected</p>
-            <p className="mono text-xs sm:text-sm font-bold text-gray-100 mt-1 tabular-nums">
+            <p className="mono text-xs sm:text-sm font-bold text-gray-100 mt-1 whitespace-nowrap tabular-nums">
               {displayedPassedCount} passed / {displayedRejectedCount} rejected
             </p>
           </div>
@@ -1190,10 +1554,25 @@ export function DarwinImmunePanel() {
             }}
           >
             <p className="mono text-[10px] uppercase text-gray-400">Crowding R0 Quarantine</p>
-            <p className="mono text-xs sm:text-sm font-bold text-purple-300 mt-1 tabular-nums">
+            <p className="mono text-xs sm:text-sm font-bold text-purple-300 mt-1 whitespace-nowrap tabular-nums">
               R0 {displayedR0Before.toFixed(2)} -&gt; {displayedR0After.toFixed(2)}
             </p>
           </div>
+        </div>
+
+        {/* Plain-English Falsification Gate Summary */}
+        <div
+          data-testid="falsification-plain-summary"
+          className="rounded-lg px-3.5 py-2.5 border text-xs text-gray-200 leading-relaxed"
+          style={{
+            background: 'rgba(5, 5, 8, 0.55)',
+            borderColor: 'rgba(255, 255, 255, 0.08)',
+          }}
+        >
+          <span className="mono text-[10px] uppercase tracking-[0.18em] text-sky-300 mr-2">
+            Gate Summary:
+          </span>
+          <span>{plainFalsificationSummary}</span>
         </div>
 
         {(displayedPassedFactors.length > 0 || displayedQuarantined.length > 0) && (
@@ -1232,9 +1611,9 @@ export function DarwinImmunePanel() {
             aria-expanded={blotterOpen}
             aria-controls="darwin-rebalance-blotter"
             onClick={() => setBlotterOpen((prev) => !prev)}
-            className="flex items-center gap-2.5 text-left group"
+            className={`flex items-center gap-2.5 text-left group rounded-lg ${FOCUS_RING_CLASS}`}
           >
-            <span className="w-7 h-7 rounded-lg border border-white/10 bg-black/40 flex items-center justify-center text-gray-300 group-hover:border-purple-400/50 group-hover:text-white transition-colors">
+            <span className="w-7 h-7 rounded-lg border border-white/10 bg-black/40 flex items-center justify-center text-gray-300 group-hover:border-purple-400/50 group-hover:text-white transition-colors motion-reduce:transition-none">
               {blotterOpen ? (
                 <ChevronUp className="w-4 h-4" aria-hidden="true" />
               ) : (
@@ -1265,7 +1644,7 @@ export function DarwinImmunePanel() {
             <button
               type="button"
               onClick={handleCopyRebalanceJson}
-              className="mono text-[11px] font-semibold px-3 py-1.5 rounded-lg border border-purple-400/40 bg-purple-500/15 text-purple-100 hover:bg-purple-500/25 transition-colors inline-flex items-center gap-1.5 animate-press"
+              className={`mono text-[11px] font-semibold px-3 py-1.5 rounded-lg border border-purple-400/40 bg-purple-500/15 text-purple-100 hover:bg-purple-500/25 transition-colors motion-reduce:transition-none inline-flex items-center gap-1.5 animate-press ${FOCUS_RING_CLASS}`}
             >
               {copiedJson ? (
                 <Check className="w-3.5 h-3.5 text-emerald-300" aria-hidden="true" />
@@ -1279,7 +1658,7 @@ export function DarwinImmunePanel() {
               href={DARWIN_DECK_URL}
               target="_blank"
               rel="noreferrer"
-              className="mono text-[11px] px-3 py-1.5 rounded-lg border border-white/10 bg-black/30 text-gray-300 hover:border-sky-400/40 hover:text-sky-200 transition-colors inline-flex items-center gap-1.5"
+              className={`mono text-[11px] px-3 py-1.5 rounded-lg border border-white/10 bg-black/30 text-gray-300 hover:border-sky-400/40 hover:text-sky-200 transition-colors motion-reduce:transition-none inline-flex items-center gap-1.5 ${FOCUS_RING_CLASS}`}
             >
               <span>darwin.metaventionsai.com</span>
               <ExternalLink className="w-3 h-3" aria-hidden="true" />
@@ -1297,30 +1676,104 @@ export function DarwinImmunePanel() {
               <span>
                 dryRun: true | Paper rebalance preview only. Zero live brokerage orders are transmitted.
               </span>
-              <span>Capital: {formatUsd(data.capitalUsd)}</span>
+              <span className="whitespace-nowrap tabular-nums">
+                Capital: {formatUsd(data.capitalUsd)}
+              </span>
+            </div>
+
+            {/* Sleeve Filters & Sort Controls */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div
+                className="flex flex-wrap items-center gap-1.5"
+                role="group"
+                aria-label="Filter blotter by sleeve"
+              >
+                {SLEEVE_FILTERS.map((filterOption) => {
+                  const active = sleeveFilter === filterOption.id;
+                  const count =
+                    filterOption.id === 'all'
+                      ? data.holdings.length
+                      : filterOption.id === 'core-equity'
+                        ? coreEquityFilterCount
+                        : defensiveFilterCount;
+                  return (
+                    <button
+                      key={filterOption.id}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => setSleeveFilter(filterOption.id)}
+                      className={`mono text-[11px] px-2.5 py-1 rounded-lg border transition-colors motion-reduce:transition-none ${FOCUS_RING_CLASS} ${
+                        active
+                          ? 'border-purple-400/65 bg-purple-500/25 text-white'
+                          : 'border-white/10 bg-black/30 text-gray-300 hover:border-purple-400/40 hover:text-white'
+                      }`}
+                    >
+                      {filterOption.label} ({count})
+                    </button>
+                  );
+                })}
+              </div>
+
+              <span className="mono text-[10px] text-gray-400 whitespace-nowrap tabular-nums">
+                Showing {filteredAndSortedHoldings.length} of {data.holdings.length} positions
+              </span>
             </div>
 
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs border-collapse">
                 <thead>
                   <tr className="border-b border-white/10 mono text-[10px] uppercase text-gray-400">
-                    <th className="py-2 pr-3">Ticker</th>
-                    <th className="py-2 pr-3">Sleeve</th>
-                    <th className="py-2 pr-3 text-right">Spot Price</th>
-                    <th className="py-2 pr-3 text-right">Weight %</th>
-                    <th className="py-2 pr-3 text-right">Target $</th>
-                    <th className="py-2 pr-3 text-right">Est. Shares</th>
+                    <th className="py-2 pr-3 whitespace-nowrap" aria-sort={getAriaSort('ticker')}>
+                      <button
+                        type="button"
+                        onClick={() => handleToggleSort('ticker')}
+                        className={`inline-flex items-center gap-1 uppercase hover:text-white transition-colors motion-reduce:transition-none rounded px-1 -ml-1 ${FOCUS_RING_CLASS}`}
+                      >
+                        <span>Ticker</span>
+                        {renderSortIcon('ticker')}
+                      </button>
+                    </th>
+                    <th className="py-2 pr-3 whitespace-nowrap">Sleeve</th>
+                    <th className="py-2 pr-3 text-right whitespace-nowrap">Spot Price</th>
+                    <th
+                      className="py-2 pr-3 text-right whitespace-nowrap"
+                      aria-sort={getAriaSort('weight')}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => handleToggleSort('weight')}
+                        className={`inline-flex items-center justify-end gap-1 uppercase hover:text-white transition-colors motion-reduce:transition-none rounded px-1 -mr-1 ${FOCUS_RING_CLASS}`}
+                      >
+                        <span>Weight %</span>
+                        {renderSortIcon('weight')}
+                      </button>
+                    </th>
+                    <th
+                      className="py-2 pr-3 text-right whitespace-nowrap"
+                      aria-sort={getAriaSort('allocatedUsd')}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => handleToggleSort('allocatedUsd')}
+                        className={`inline-flex items-center justify-end gap-1 uppercase hover:text-white transition-colors motion-reduce:transition-none rounded px-1 -mr-1 ${FOCUS_RING_CLASS}`}
+                      >
+                        <span>Target USD</span>
+                        {renderSortIcon('allocatedUsd')}
+                      </button>
+                    </th>
+                    <th className="py-2 pr-3 text-right whitespace-nowrap">Est. Shares</th>
                     <th className="py-2 pr-3">Bottleneck Theme</th>
-                    <th className="py-2">Cadence</th>
+                    <th className="py-2 whitespace-nowrap">Cadence</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {data.holdings.map((h) => (
+                  {filteredAndSortedHoldings.map((h) => (
                     <tr
                       key={h.ticker}
-                      className="border-b border-white/5 hover:bg-white/[0.03] transition-colors"
+                      data-testid={`blotter-row-${h.ticker}`}
+                      className="border-b border-white/5 hover:bg-white/[0.03] transition-colors motion-reduce:transition-none"
                     >
-                      <td className="py-2 pr-3 mono font-bold text-gray-100 whitespace-nowrap">
+                      <td className="py-2 pr-3 mono font-bold text-gray-100 whitespace-nowrap tabular-nums">
                         {h.ticker}
                         {h.ticker === 'SHY' && (
                           <span className="ml-1.5 text-[9px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-200 font-normal">
@@ -1335,16 +1788,16 @@ export function DarwinImmunePanel() {
                           {formatSleeveLabel(h.tier)}
                         </span>
                       </td>
-                      <td className="py-2 pr-3 text-right mono text-gray-200 tabular-nums whitespace-nowrap">
+                      <td className="py-2 pr-3 text-right mono text-gray-200 whitespace-nowrap tabular-nums">
                         {h.lastPrice !== null ? `$${h.lastPrice.toFixed(2)}` : '-'}
                       </td>
-                      <td className="py-2 pr-3 text-right mono font-semibold text-sky-200 tabular-nums whitespace-nowrap">
+                      <td className="py-2 pr-3 text-right mono font-semibold text-sky-200 whitespace-nowrap tabular-nums">
                         {(h.regimeAdjustedWeight * 100).toFixed(1)}%
                       </td>
-                      <td className="py-2 pr-3 text-right mono font-semibold text-purple-200 tabular-nums whitespace-nowrap">
+                      <td className="py-2 pr-3 text-right mono font-semibold text-purple-200 whitespace-nowrap tabular-nums">
                         {formatUsd(h.allocatedUsd)}
                       </td>
-                      <td className="py-2 pr-3 text-right mono text-gray-200 tabular-nums whitespace-nowrap">
+                      <td className="py-2 pr-3 text-right mono text-gray-200 whitespace-nowrap tabular-nums">
                         {formatShares(h)}
                       </td>
                       <td className="py-2 pr-3 text-gray-300">{h.theme}</td>
@@ -1356,16 +1809,16 @@ export function DarwinImmunePanel() {
                 </tbody>
                 <tfoot>
                   <tr className="border-t border-white/10 mono text-[11px] font-semibold text-gray-200">
-                    <td className="pt-2.5 pr-3" colSpan={3}>
-                      Total ({data.holdings.length} rows | dryRun: true)
+                    <td className="pt-2.5 pr-3 whitespace-nowrap" colSpan={3}>
+                      Subtotal ({filteredAndSortedHoldings.length} rows | dryRun: true)
                     </td>
-                    <td className="pt-2.5 pr-3 text-right tabular-nums text-sky-200">
-                      {totalWeightPct.toFixed(1)}%
+                    <td className="pt-2.5 pr-3 text-right whitespace-nowrap tabular-nums text-sky-200">
+                      {visibleWeightPct.toFixed(1)}%
                     </td>
-                    <td className="pt-2.5 pr-3 text-right tabular-nums text-purple-200">
-                      {formatUsd(data.capitalUsd)}
+                    <td className="pt-2.5 pr-3 text-right whitespace-nowrap tabular-nums text-purple-200">
+                      {formatUsd(visibleDollars)}
                     </td>
-                    <td className="pt-2.5 pr-3 text-right text-gray-400" colSpan={3}>
+                    <td className="pt-2.5 pr-3 text-right text-gray-400 whitespace-nowrap" colSpan={3}>
                       Read-only paper rebalance preview
                     </td>
                   </tr>

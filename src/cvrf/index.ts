@@ -36,6 +36,17 @@ export {
   runDeadSalmonFalsificationGate,
   twoSidedNormalPValue,
 } from './FalsificationGate.js';
+export {
+  DEFAULT_CHOKEPOINT_BARBELL,
+  closesToReturns,
+  computePhase2BRegime,
+  kimJoBurstiness,
+} from './BurstinessRegime.js';
+export type {
+  ChokepointHoldingSpec,
+  Phase2BRegimeOptions,
+  Phase2BRegimeReport,
+} from './BurstinessRegime.js';
 
 // Persistent Manager (Supabase-backed for serverless)
 export {

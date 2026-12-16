@@ -16,8 +16,13 @@ import type {
   EpisodeComparison,
   CVRFConfig,
   MLPredictions,
+  FalsificationGateReport,
 } from './types.js';
 import { DEFAULT_CVRF_CONFIG } from './types.js';
+import {
+  centerFactorAdjustments,
+  runDeadSalmonFalsificationGate,
+} from './FalsificationGate.js';
 
 // ============================================================================
 // BELIEF UPDATER
@@ -28,6 +33,7 @@ export class BeliefUpdater {
   private currentBeliefs: BeliefState;
   private beliefHistory: BeliefState[] = [];
   private updateHistory: BeliefUpdate[] = [];
+  private lastFalsificationReport: FalsificationGateReport | null = null;
 
   constructor(config: Partial<CVRFConfig> = {}, initialBeliefs?: Partial<BeliefState>) {
     this.config = { ...DEFAULT_CVRF_CONFIG, ...config };
@@ -104,7 +110,8 @@ export class BeliefUpdater {
     comparison: EpisodeComparison,
     insights: ConceptualInsight[],
     metaPrompt: MetaPrompt,
-    mlPredictions?: MLPredictions
+    mlPredictions?: MLPredictions,
+    factorObservationSeries?: Map<string, number[]>
   ): { newBeliefs: BeliefState; updates: BeliefUpdate[] } {
     const updates: BeliefUpdate[] = [];
 
@@ -119,8 +126,16 @@ export class BeliefUpdater {
     // Save current state for history
     this.beliefHistory.push({ ...this.currentBeliefs });
 
-    // Update factor weights based on insights
-    updates.push(...this.updateFactorWeights(insights, metaPrompt, tau, mlPredictions));
+    // Update factor weights based on insights (with optional Dead-Salmon FDR + Score Centering)
+    updates.push(
+      ...this.updateFactorWeights(
+        insights,
+        metaPrompt,
+        tau,
+        mlPredictions,
+        factorObservationSeries
+      )
+    );
 
     // Update factor confidences
     updates.push(...this.updateFactorConfidences(insights, tau, mlPredictions));
@@ -183,7 +198,8 @@ export class BeliefUpdater {
     insights: ConceptualInsight[],
     metaPrompt: MetaPrompt,
     tau: number,
-    mlPredictions?: MLPredictions
+    mlPredictions?: MLPredictions,
+    factorObservationSeries?: Map<string, number[]>
   ): BeliefUpdate[] {
     const updates: BeliefUpdate[] = [];
 
@@ -195,8 +211,34 @@ export class BeliefUpdater {
       }
     }
 
+    // Optional Score Centering (arXiv:2609.20807) and Dead-Salmon FDR Gate (arXiv:2512.18792)
+    let effectiveAdjustments = metaPrompt.factorAdjustments;
+    const fdrNotes = new Map<string, string>();
+    this.lastFalsificationReport = null;
+
+    if (this.config.enableDeadSalmonFDR) {
+      const report = runDeadSalmonFalsificationGate(metaPrompt.factorAdjustments, {
+        alpha: this.config.fdrAlpha ?? 0.05,
+        permutations: this.config.fdrPermutations ?? 200,
+        seed: this.config.fdrSeed ?? 42,
+        factorSeries: factorObservationSeries,
+        centerScores: this.config.enableScoreCentering ?? true,
+      });
+      this.lastFalsificationReport = report;
+      const gated = new Map<string, number>();
+      for (const item of report.factorResults) {
+        if (item.passed) {
+          gated.set(item.factor, item.centeredAdjustment);
+          fdrNotes.set(item.factor, ` [FDR q=${item.qValue.toFixed(4)}]`);
+        }
+      }
+      effectiveAdjustments = gated;
+    } else if (this.config.enableScoreCentering) {
+      effectiveAdjustments = centerFactorAdjustments(metaPrompt.factorAdjustments).centered;
+    }
+
     // Apply factor adjustments from meta-prompt
-    for (const [factor, adjustment] of metaPrompt.factorAdjustments) {
+    for (const [factor, adjustment] of effectiveAdjustments) {
       const currentWeight = this.currentBeliefs.factorWeights.get(factor);
       if (currentWeight === undefined) continue;
 
@@ -223,12 +265,13 @@ export class BeliefUpdater {
         this.currentBeliefs.factorWeights.set(factor, newWeight);
 
         const mlNote = importance !== undefined ? ` (ML importance: ${importance.toFixed(2)})` : '';
+        const fdrNote = fdrNotes.get(factor) ?? '';
         updates.push({
           field: `factorWeights.${factor}`,
           oldValue: currentWeight,
           newValue: newWeight,
           learningRate: tau,
-          metaPrompt: `Factor adjustment for ${factor}: ${adjustment > 0 ? 'increase' : 'decrease'} based on episode comparison${mlNote}`,
+          metaPrompt: `Factor adjustment for ${factor}: ${adjustment > 0 ? 'increase' : 'decrease'} based on episode comparison${mlNote}${fdrNote}`,
           timestamp: new Date(),
         });
       }
@@ -600,6 +643,23 @@ export class BeliefUpdater {
 
   getUpdateHistory(): BeliefUpdate[] {
     return [...this.updateHistory];
+  }
+
+  getLastFalsificationReport(): FalsificationGateReport | null {
+    return this.lastFalsificationReport;
+  }
+
+  evaluateFactorFalsification(
+    adjustments: Map<string, number>,
+    factorObservationSeries?: Map<string, number[]>
+  ): FalsificationGateReport {
+    return runDeadSalmonFalsificationGate(adjustments, {
+      alpha: this.config.fdrAlpha ?? 0.05,
+      permutations: this.config.fdrPermutations ?? 200,
+      seed: this.config.fdrSeed ?? 42,
+      factorSeries: factorObservationSeries,
+      centerScores: this.config.enableScoreCentering ?? true,
+    });
   }
 
   /**

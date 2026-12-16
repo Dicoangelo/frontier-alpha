@@ -184,6 +184,13 @@ export interface CVRFConfig {
   enableWithinEpisodeCVaR: boolean;
   cvarConfidenceLevel: number;
   maxRiskAdjustment: number;
+
+  // Statistical falsification & score centering (arXiv:2512.18792 + arXiv:2609.20807)
+  enableScoreCentering?: boolean;
+  enableDeadSalmonFDR?: boolean;
+  fdrAlpha?: number;
+  fdrPermutations?: number;
+  fdrSeed?: number;
 }
 
 export const DEFAULT_CVRF_CONFIG: CVRFConfig = {
@@ -199,7 +206,34 @@ export const DEFAULT_CVRF_CONFIG: CVRFConfig = {
   enableWithinEpisodeCVaR: true,
   cvarConfidenceLevel: 0.95,
   maxRiskAdjustment: 0.2,
+  enableScoreCentering: false,
+  enableDeadSalmonFDR: false,
+  fdrAlpha: 0.05,
+  fdrPermutations: 200,
+  fdrSeed: 42,
 };
+
+export interface FactorFalsificationResult {
+  factor: string;
+  rawAdjustment: number;
+  centeredAdjustment: number;
+  zScore: number;
+  pValue: number;
+  qValue: number;
+  passed: boolean;
+}
+
+export interface FalsificationGateReport {
+  alpha: number;
+  permutations: number;
+  seed: number;
+  baselineDriftRemoved: number;
+  passedFactors: string[];
+  rejectedFactors: string[];
+  decoyPassed: boolean;
+  verdict: 'VERIFIED' | 'DEAD_SALMON_BLOCKED';
+  factorResults: FactorFalsificationResult[];
+}
 
 // ============================================================================
 // CVRF RESULT TYPES

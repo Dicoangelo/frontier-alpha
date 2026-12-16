@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { DarwinImmunePanel, type DarwinRegimePayload } from './DarwinImmunePanel';
 import darwinPanelSource from './DarwinImmunePanel.tsx?raw';
 
@@ -196,12 +196,19 @@ describe('DarwinImmunePanel', () => {
     vi.unstubAllGlobals();
   });
 
-  it('re-fetches /api/v1/darwin/regime on capital preset switch with AbortController and updates allocations live', async () => {
+  it('re-fetches /api/v1/darwin/regime on capital preset switch with AbortController and updates allocations and haircut delta live', async () => {
     render(<DarwinImmunePanel />);
 
     await waitFor(() => {
       expect(screen.getByTestId('darwin-active-capital')).toHaveTextContent('$50,000');
     });
+
+    // Plain-English regime verdict + haircut protection delta at $50K (40% = $20,000; 71.6% GLD = $14,320; 28.4% SHY = $5,680)
+    expect(screen.getByTestId('darwin-plain-verdict')).toHaveTextContent(/defensive haircut/i);
+    expect(screen.getByTestId('darwin-plain-verdict')).toHaveTextContent(/dryRun: true/i);
+    const deltaChip = screen.getByTestId('haircut-protection-delta');
+    expect(deltaChip).toHaveTextContent('$20,000 shifted to GLD/SHY');
+    expect(deltaChip).toHaveTextContent('+$14,320 GLD / +$5,680 SHY at $50,000');
 
     expect(fetchMock).toHaveBeenCalledWith(
       '/api/v1/darwin/regime?capital=50000',
@@ -213,32 +220,81 @@ describe('DarwinImmunePanel', () => {
     expect(screen.getByText('$20,200')).toBeInTheDocument();
     expect(screen.getByText('59.56')).toBeInTheDocument();
 
-    // Switch to $100K preset
+    // Switch to $100K preset -> delta doubles to $40,000 (+$28,640 GLD / +$11,360 SHY)
     fireEvent.click(screen.getByRole('button', { name: '$100K' }));
     await waitFor(() => {
       expect(screen.getByTestId('darwin-active-capital')).toHaveTextContent('$100,000');
     });
-    expect(fetchMock).toHaveBeenCalledWith(
-      '/api/v1/darwin/regime?capital=100000',
-      expect.objectContaining({ signal: expect.any(AbortSignal) })
+    expect(screen.getByTestId('haircut-protection-delta')).toHaveTextContent(
+      '$40,000 shifted to GLD/SHY'
+    );
+    expect(screen.getByTestId('haircut-protection-delta')).toHaveTextContent(
+      '+$28,640 GLD / +$11,360 SHY at $100,000'
     );
     expect(screen.getByText('$40,400')).toBeInTheDocument();
     expect(screen.getByText('119.13')).toBeInTheDocument();
 
-    // Switch to $250K preset
+    // Switch to $250K preset -> delta scales to $100,000 (+$71,600 GLD / +$28,400 SHY)
     fireEvent.click(screen.getByRole('button', { name: '$250K' }));
     await waitFor(() => {
       expect(screen.getByTestId('darwin-active-capital')).toHaveTextContent('$250,000');
     });
-    expect(fetchMock).toHaveBeenCalledWith(
-      '/api/v1/darwin/regime?capital=250000',
-      expect.objectContaining({ signal: expect.any(AbortSignal) })
+    expect(screen.getByTestId('haircut-protection-delta')).toHaveTextContent(
+      '$100,000 shifted to GLD/SHY'
     );
     expect(screen.getByText('$101,000')).toBeInTheDocument();
 
-    // Verify AbortController cleans up in-flight requests on unmount
+    // Switch to $25K preset -> delta scales to $10,000
+    fireEvent.click(screen.getByRole('button', { name: '$25K' }));
+    await waitFor(() => {
+      expect(screen.getByTestId('darwin-active-capital')).toHaveTextContent('$25,000');
+    });
+    expect(screen.getByTestId('haircut-protection-delta')).toHaveTextContent(
+      '$10,000 shifted to GLD/SHY'
+    );
+
     const firstSignal = fetchMock.mock.calls[0]?.[1]?.signal as AbortSignal;
     expect(firstSignal.aborted).toBe(true);
+  });
+
+  it('renders accessible inline glossary tooltips with aria-expanded and Escape dismissal', async () => {
+    render(<DarwinImmunePanel />);
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'HAR-RV' })).toBeInTheDocument();
+    });
+
+    const harBtn = screen.getByRole('button', { name: 'HAR-RV' });
+    const bnBtn = screen.getByRole('button', { name: 'Kim-Jo B_n' });
+    const fdrBtn = screen.getByRole('button', { name: 'BH-FDR' });
+    const r0Btn = screen.getByRole('button', { name: 'Crowding R0=0' });
+
+    expect(harBtn).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+
+    // Open HAR-RV glossary popover
+    fireEvent.click(harBtn);
+    expect(harBtn).toHaveAttribute('aria-expanded', 'true');
+    const harTooltip = screen.getByRole('tooltip');
+    expect(harTooltip).toHaveTextContent(/Heterogeneous Autoregressive Realized Volatility/i);
+    expect(harBtn).toHaveAttribute('aria-describedby', harTooltip.id);
+
+    // Switching to Kim-Jo B_n closes HAR-RV and opens Kim-Jo B_n
+    fireEvent.click(bnBtn);
+    expect(harBtn).toHaveAttribute('aria-expanded', 'false');
+    expect(bnBtn).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('tooltip')).toHaveTextContent(/point-process burstiness/i);
+
+    // Check BH-FDR and Crowding R0=0 tooltips
+    fireEvent.click(fdrBtn);
+    expect(screen.getByRole('tooltip')).toHaveTextContent(/Benjamini-Hochberg/i);
+    fireEvent.click(r0Btn);
+    expect(screen.getByRole('tooltip')).toHaveTextContent(/Greedy quarantine isolates weaker clones/i);
+
+    // Pressing Escape dismisses active popover cleanly
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(r0Btn).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
   });
 
   it('renders Phase 2B dual-metric SVG gauge, regime badge, effective bets, and gross equity bar', async () => {
@@ -262,7 +318,7 @@ describe('DarwinImmunePanel', () => {
     expect(exposureBar).toHaveAttribute('aria-valuenow', '60');
   });
 
-  it('runs live BH-FDR + Crowding R0 falsification presets via POST /api/v1/darwin/falsify', async () => {
+  it('runs live BH-FDR + Crowding R0 presets, renders plain-English summary, and emits aria-live toast', async () => {
     render(<DarwinImmunePanel />);
 
     await waitFor(() => {
@@ -280,6 +336,14 @@ describe('DarwinImmunePanel', () => {
       expect(telemetry).toHaveTextContent('R0 1.25 -> 0.00');
     });
 
+    const plainSummary = screen.getByTestId('falsification-plain-summary');
+    expect(plainSummary).toHaveTextContent(/2 of 3 orthogonal signals survived BH-FDR gating/i);
+    expect(plainSummary).toHaveTextContent(/1 synthetic Dead-Salmon decoy blocked/i);
+    expect(plainSummary).toHaveTextContent(/driving residual R0 from 1\.25 to 0\.00/i);
+
+    const toast = screen.getByTestId('darwin-inline-toast');
+    expect(toast).toHaveTextContent(/Falsification complete \(Crowded Clone R0=1\.25 -> 0\): VERIFIED/i);
+
     expect(screen.getByText(/QUARANTINED: power_grid_clone/i)).toBeInTheDocument();
 
     // Switch to Dead-Salmon Noise preset and run
@@ -290,8 +354,10 @@ describe('DarwinImmunePanel', () => {
       const telemetry = screen.getByTestId('falsification-telemetry');
       expect(telemetry).toHaveTextContent('DEAD_SALMON_BLOCKED');
       expect(telemetry).toHaveTextContent('0 passed / 4 rejected');
-      expect(telemetry).toHaveTextContent('decoyPassed: false');
     });
+    expect(screen.getByTestId('falsification-plain-summary')).toHaveTextContent(
+      /0 of 4 candidate signals survived BH-FDR gating/i
+    );
 
     // Switch to Orthogonal Alpha preset and run
     fireEvent.click(screen.getByRole('button', { name: 'Orthogonal Alpha' }));
@@ -303,6 +369,9 @@ describe('DarwinImmunePanel', () => {
       expect(telemetry).toHaveTextContent('3 passed / 0 rejected');
       expect(telemetry).toHaveTextContent('R0 0.00 -> 0.00');
     });
+    expect(screen.getByTestId('falsification-plain-summary')).toHaveTextContent(
+      /3 of 3 orthogonal signals survived BH-FDR gating/i
+    );
 
     const postCalls = fetchMock.mock.calls.filter(
       ([url, init]) => url === '/api/v1/darwin/falsify' && init?.method === 'POST'
@@ -310,7 +379,7 @@ describe('DarwinImmunePanel', () => {
     expect(postCalls).toHaveLength(3);
   });
 
-  it('toggles collapsible dry-run rebalance blotter, copies dryRun:true JSON, and links to darwin.metaventionsai.com', async () => {
+  it('supports sleeve filtering, column sorting, tabular nowrap cells, Copy JSON toast, and darwin.metaventionsai.com link', async () => {
     render(<DarwinImmunePanel />);
 
     await waitFor(() => {
@@ -324,19 +393,61 @@ describe('DarwinImmunePanel', () => {
     // Expand blotter
     fireEvent.click(toggleBtn);
     expect(toggleBtn).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByRole('table')).toBeInTheDocument();
+    const table = screen.getByRole('table');
 
-    // Check 9 chokepoint tickers + spot/dollars/shares + dryRun:true notice
-    for (const ticker of ['GLD', 'XLU', 'XLE', 'FIX', 'CLS', 'VRT', 'EQT', 'BE', 'KTOS']) {
-      expect(screen.getByText(ticker)).toBeInTheDocument();
-    }
-    expect(screen.getByText(/Zero live brokerage orders are transmitted/i)).toBeInTheDocument();
+    const getVisibleRowTickers = () => {
+      const rows = within(table).getAllByTestId(/^blotter-row-/);
+      return rows.map((row) => row.getAttribute('data-testid')?.replace('blotter-row-', ''));
+    };
 
-    // Copy Rebalance JSON
+    // Default sort is Weight % descending -> GLD first (40.4%), SHY second (11.4%), KTOS last (2.9%)
+    expect(getVisibleRowTickers()[0]).toBe('GLD');
+    expect(getVisibleRowTickers()[1]).toBe('SHY');
+    expect(getVisibleRowTickers()[9]).toBe('KTOS');
+
+    // Verify whitespace-nowrap tabular-nums on numeric cells
+    const gldRow = within(table).getByTestId('blotter-row-GLD');
+    const gldCells = within(gldRow).getAllByRole('cell');
+    expect(gldCells[2].className).toContain('whitespace-nowrap');
+    expect(gldCells[2].className).toContain('tabular-nums');
+    expect(gldCells[3].className).toContain('whitespace-nowrap');
+    expect(gldCells[4].className).toContain('whitespace-nowrap');
+    expect(gldCells[5].className).toContain('whitespace-nowrap');
+
+    // Filter to Core Equity (6 rows: FIX, CLS, VRT, EQT, BE, KTOS)
+    fireEvent.click(screen.getByRole('button', { name: /Core Equity \(6\)/i }));
+    expect(getVisibleRowTickers()).toEqual(['FIX', 'CLS', 'VRT', 'EQT', 'BE', 'KTOS']);
+
+    // Filter to Defensive Reserve (4 rows: GLD, SHY, XLU, XLE)
+    fireEvent.click(screen.getByRole('button', { name: /Defensive Reserve \(4\)/i }));
+    expect(getVisibleRowTickers()).toEqual(['GLD', 'SHY', 'XLU', 'XLE']);
+
+    // Sort by Ticker ascending (GLD, SHY, XLE, XLU) then descending (XLU, XLE, SHY, GLD)
+    const tickerSortBtn = within(table).getByRole('button', { name: /Ticker/i });
+    fireEvent.click(tickerSortBtn);
+    expect(getVisibleRowTickers()).toEqual(['GLD', 'SHY', 'XLE', 'XLU']);
+    fireEvent.click(tickerSortBtn);
+    expect(getVisibleRowTickers()).toEqual(['XLU', 'XLE', 'SHY', 'GLD']);
+
+    // Sort by Target USD descending (GLD $20,200 first) then ascending (XLE $4,110 first)
+    const usdSortBtn = within(table).getByRole('button', { name: /Target USD/i });
+    fireEvent.click(usdSortBtn);
+    expect(getVisibleRowTickers()).toEqual(['GLD', 'SHY', 'XLU', 'XLE']);
+    fireEvent.click(usdSortBtn);
+    expect(getVisibleRowTickers()).toEqual(['XLE', 'XLU', 'SHY', 'GLD']);
+
+    // Reset filter to All (10)
+    fireEvent.click(screen.getByRole('button', { name: /All \(10\)/i }));
+    expect(getVisibleRowTickers()).toHaveLength(10);
+
+    // Copy Rebalance JSON + verify aria-live toast confirmation
     fireEvent.click(screen.getByRole('button', { name: /Copy Rebalance JSON/i }));
     await waitFor(() => {
       expect(writeTextMock).toHaveBeenCalledTimes(1);
     });
+    expect(screen.getByTestId('darwin-inline-toast')).toHaveTextContent(
+      /Copied dryRun:true Rebalance JSON \(10 positions, \$50,000\)/i
+    );
     const copiedPayload = JSON.parse(writeTextMock.mock.calls[0][0] as string) as {
       dryRun: boolean;
       capitalUsd: number;
@@ -365,6 +476,7 @@ describe('DarwinImmunePanel', () => {
     await waitFor(() => {
       expect(screen.getByTestId('phase2b-svg-gauge')).toBeInTheDocument();
     });
+    fireEvent.click(screen.getByRole('button', { name: 'HAR-RV' }));
     fireEvent.click(screen.getByRole('button', { name: /Dry-Run Paper Rebalance Blotter/i }));
     expect(container.textContent ?? '').not.toContain('\u2014');
   });

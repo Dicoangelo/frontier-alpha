@@ -27,6 +27,15 @@ export { EpisodeManager, episodeManager } from './EpisodeManager.js';
 export { ConceptExtractor, conceptExtractor } from './ConceptExtractor.js';
 export { BeliefUpdater, beliefUpdater } from './BeliefUpdater.js';
 export { CVRFManager, cvrfManager } from './CVRFManager.js';
+export {
+  centerFactorAdjustments,
+  benjaminiHochbergFDR,
+  computeCrowdingR0,
+  pearsonCorrelation,
+  quarantineCrowdedFactors,
+  runDeadSalmonFalsificationGate,
+  twoSidedNormalPValue,
+} from './FalsificationGate.js';
 
 // Persistent Manager (Supabase-backed for serverless)
 export {

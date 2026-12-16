@@ -10,6 +10,7 @@
  */
 
 import type {
+  CrowdedFactorQuarantine,
   FactorFalsificationResult,
   FalsificationGateReport,
 } from './types.js';
@@ -32,6 +33,10 @@ export interface DeadSalmonGateOptions {
   factorSeries?: Map<string, number[]>;
   /** Apply Score Centering (arXiv:2609.20807) before gating (default: true). */
   centerScores?: boolean;
+  /** Quarantine correlated clone factors above crowdingCorrCap (arXiv:2608.10218). */
+  enableCrowdingQuarantine?: boolean;
+  /** Pairwise Pearson correlation cap above which weaker clones are quarantined (default: 0.85). */
+  crowdingCorrCap?: number;
 }
 
 const DECOY_FACTOR_NAME = '__dead_salmon_decoy__';
@@ -240,6 +245,113 @@ function signFlipPermutationPValue(
 }
 
 /**
+ * Pearson correlation between two equal-length numeric series.
+ */
+export function pearsonCorrelation(xs: number[], ys: number[]): number {
+  const n = Math.min(xs.length, ys.length);
+  if (n < 2) return 0;
+  let sumX = 0;
+  let sumY = 0;
+  for (let i = 0; i < n; i++) {
+    sumX += xs[i];
+    sumY += ys[i];
+  }
+  const meanX = sumX / n;
+  const meanY = sumY / n;
+  let num = 0;
+  let denX = 0;
+  let denY = 0;
+  for (let i = 0; i < n; i++) {
+    const dx = xs[i] - meanX;
+    const dy = ys[i] - meanY;
+    num += dx * dy;
+    denX += dx * dx;
+    denY += dy * dy;
+  }
+  const denom = Math.sqrt(denX * denY);
+  return denom > 1e-12 ? Math.max(-1, Math.min(1, num / denom)) : 0;
+}
+
+/**
+ * Compute epidemiological crowding R0 across a set of candidate factors
+ * (arXiv:2608.10218 adapted to correlated financial factor clones).
+ */
+export function computeCrowdingR0(
+  factors: string[],
+  factorSeries: Map<string, number[]>,
+  corrThreshold = 0.85
+): { r0: number; crowdedPairs: Array<{ a: string; b: string; correlation: number }> } {
+  const crowdedPairs: Array<{ a: string; b: string; correlation: number }> = [];
+  for (let i = 0; i < factors.length; i++) {
+    const sa = factorSeries.get(factors[i]);
+    if (!sa || sa.length < 2) continue;
+    for (let j = i + 1; j < factors.length; j++) {
+      const sb = factorSeries.get(factors[j]);
+      if (!sb || sb.length < 2) continue;
+      const corr = pearsonCorrelation(sa, sb);
+      if (corr > corrThreshold) {
+        crowdedPairs.push({
+          a: factors[i],
+          b: factors[j],
+          correlation: Number(corr.toFixed(4)),
+        });
+      }
+    }
+  }
+  return {
+    r0: Number((crowdedPairs.length * 1.25).toFixed(2)),
+    crowdedPairs,
+  };
+}
+
+/**
+ * Greedy Crowding Quarantine: retains highest-ranked factors and quarantines any
+ * lower-ranked correlated clone exceeding `corrCap` so residual crowding R0 drops to 0.
+ */
+export function quarantineCrowdedFactors(
+  rankedFactors: string[],
+  factorSeries: Map<string, number[]>,
+  corrCap = 0.85
+): {
+  kept: string[];
+  quarantined: CrowdedFactorQuarantine[];
+  r0Before: number;
+  r0After: number;
+} {
+  const r0Before = computeCrowdingR0(rankedFactors, factorSeries, corrCap).r0;
+  const kept: string[] = [];
+  const quarantined: CrowdedFactorQuarantine[] = [];
+
+  for (const factor of rankedFactors) {
+    const series = factorSeries.get(factor);
+    let cloneHit: { cloneOf: string; correlation: number } | null = null;
+    if (series && series.length >= 2) {
+      for (const existing of kept) {
+        const existingSeries = factorSeries.get(existing);
+        if (!existingSeries || existingSeries.length < 2) continue;
+        const corr = pearsonCorrelation(series, existingSeries);
+        if (corr > corrCap) {
+          cloneHit = { cloneOf: existing, correlation: Number(corr.toFixed(4)) };
+          break;
+        }
+      }
+    }
+    if (cloneHit) {
+      quarantined.push({
+        factor,
+        cloneOf: cloneHit.cloneOf,
+        correlation: cloneHit.correlation,
+      });
+    } else {
+      kept.push(factor);
+    }
+  }
+
+  const r0After = computeCrowdingR0(kept, factorSeries, corrCap).r0;
+  return { kept, quarantined, r0Before, r0After };
+}
+
+/**
  * Run Dead-Salmon Multiple-Hypothesis Falsification + Score Centering Gate
  * over candidate CVRF factor adjustments.
  */
@@ -271,6 +383,9 @@ export function runDeadSalmonFalsificationGate(
       baselineDriftRemoved: 0,
       passedFactors: [],
       rejectedFactors: [],
+      quarantinedCrowdedFactors: [],
+      crowdingR0Before: 0,
+      crowdingR0After: 0,
       decoyPassed: false,
       verdict: 'VERIFIED',
       factorResults: [],
@@ -327,13 +442,45 @@ export function runDeadSalmonFalsificationGate(
   const bhResults = benjaminiHochbergFDR(bhInput, alpha);
   const decoyPassed = bhResults.get(DECOY_FACTOR_NAME)?.passed ?? false;
 
+  const initialPassed: Array<{ factor: string; absZ: number }> = [];
+  for (const row of statRows) {
+    const bh = bhResults.get(row.factor) ?? { rawPValue: 1, qValue: 1, passed: false };
+    if (!decoyPassed && bh.passed) {
+      initialPassed.push({ factor: row.factor, absZ: Math.abs(row.zScore) });
+    }
+  }
+  initialPassed.sort((a, b) => b.absZ - a.absZ || a.factor.localeCompare(b.factor));
+
+  const corrCap = options.crowdingCorrCap ?? 0.85;
+  let crowdingR0Before = 0;
+  let crowdingR0After = 0;
+  let quarantinedCrowdedFactors: CrowdedFactorQuarantine[] = [];
+  const quarantinedMap = new Map<string, string>();
+
+  if (options.factorSeries && initialPassed.length > 1) {
+    const orderedNames = initialPassed.map((x) => x.factor);
+    if (options.enableCrowdingQuarantine) {
+      const qRes = quarantineCrowdedFactors(orderedNames, options.factorSeries, corrCap);
+      crowdingR0Before = qRes.r0Before;
+      crowdingR0After = qRes.r0After;
+      quarantinedCrowdedFactors = qRes.quarantined;
+      for (const q of qRes.quarantined) {
+        quarantinedMap.set(q.factor, q.cloneOf);
+      }
+    } else {
+      crowdingR0Before = computeCrowdingR0(orderedNames, options.factorSeries, corrCap).r0;
+      crowdingR0After = crowdingR0Before;
+    }
+  }
+
   const passedFactors: string[] = [];
   const rejectedFactors: string[] = [];
   const factorResults: FactorFalsificationResult[] = [];
 
   for (const row of statRows) {
     const bh = bhResults.get(row.factor) ?? { rawPValue: 1, qValue: 1, passed: false };
-    const passed = !decoyPassed && bh.passed;
+    const cloneOf = quarantinedMap.get(row.factor);
+    const passed = !decoyPassed && bh.passed && !cloneOf;
     if (passed) {
       passedFactors.push(row.factor);
     } else {
@@ -347,6 +494,7 @@ export function runDeadSalmonFalsificationGate(
       pValue: Number(bh.rawPValue.toFixed(6)),
       qValue: Number(bh.qValue.toFixed(6)),
       passed,
+      ...(cloneOf ? { quarantinedAsCloneOf: cloneOf } : {}),
     });
   }
 
@@ -360,6 +508,9 @@ export function runDeadSalmonFalsificationGate(
     baselineDriftRemoved: Number(centering.baselineMean.toFixed(6)),
     passedFactors,
     rejectedFactors,
+    quarantinedCrowdedFactors,
+    crowdingR0Before,
+    crowdingR0After,
     decoyPassed,
     verdict,
     factorResults,

@@ -185,9 +185,11 @@ export interface CVRFConfig {
   cvarConfidenceLevel: number;
   maxRiskAdjustment: number;
 
-  // Statistical falsification & score centering (arXiv:2512.18792 + arXiv:2609.20807)
+  // Statistical falsification, score centering & crowding quarantine (arXiv:2512.18792 + 2609.20807 + 2608.10218)
   enableScoreCentering?: boolean;
   enableDeadSalmonFDR?: boolean;
+  enableCrowdingQuarantine?: boolean;
+  crowdingCorrCap?: number;
   fdrAlpha?: number;
   fdrPermutations?: number;
   fdrSeed?: number;
@@ -208,10 +210,18 @@ export const DEFAULT_CVRF_CONFIG: CVRFConfig = {
   maxRiskAdjustment: 0.2,
   enableScoreCentering: false,
   enableDeadSalmonFDR: false,
+  enableCrowdingQuarantine: false,
+  crowdingCorrCap: 0.85,
   fdrAlpha: 0.05,
   fdrPermutations: 200,
   fdrSeed: 42,
 };
+
+export interface CrowdedFactorQuarantine {
+  factor: string;
+  cloneOf: string;
+  correlation: number;
+}
 
 export interface FactorFalsificationResult {
   factor: string;
@@ -221,6 +231,7 @@ export interface FactorFalsificationResult {
   pValue: number;
   qValue: number;
   passed: boolean;
+  quarantinedAsCloneOf?: string;
 }
 
 export interface FalsificationGateReport {
@@ -230,6 +241,9 @@ export interface FalsificationGateReport {
   baselineDriftRemoved: number;
   passedFactors: string[];
   rejectedFactors: string[];
+  quarantinedCrowdedFactors: CrowdedFactorQuarantine[];
+  crowdingR0Before: number;
+  crowdingR0After: number;
   decoyPassed: boolean;
   verdict: 'VERIFIED' | 'DEAD_SALMON_BLOCKED';
   factorResults: FactorFalsificationResult[];

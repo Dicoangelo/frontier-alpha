@@ -30,6 +30,9 @@ export { CVRFManager, cvrfManager } from './CVRFManager.js';
 export {
   centerFactorAdjustments,
   benjaminiHochbergFDR,
+  computeCrowdingR0,
+  pearsonCorrelation,
+  quarantineCrowdedFactors,
   runDeadSalmonFalsificationGate,
   twoSidedNormalPValue,
 } from './FalsificationGate.js';

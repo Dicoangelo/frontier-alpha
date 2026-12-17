@@ -1,6 +1,7 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import Fastify from 'fastify';
 import { darwinRoutes } from '../../src/routes/darwin.js';
+import { forensicSeal } from '../../src/forensics/ForensicSeal.js';
 import type { Price } from '../../src/types/index.js';
 
 function makeSyntheticPrices(symbol: string, days: number, drift: number, vol: number, seed: number): Price[] {
@@ -123,6 +124,158 @@ describe('Darwin Routes (/api/v1/darwin/falsify + /api/v1/darwin/regime)', () =>
     expect(body.data.falsificationSummary.decoyPassed).toBe(false);
     expect(body.data.holdings.length).toBeGreaterThanOrEqual(9);
     expect(body.data.paperOrderPreview.every((o: { dryRun: boolean }) => o.dryRun === true)).toBe(true);
+    await app.close();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('GET /api/v1/darwin/polytope returns Ed25519-sealed polytope scan, dryRun=true Kelly legs, and CORS header', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes('gamma-api.polymarket.com')) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => [
+              {
+                id: '3215013',
+                question: 'Will the Fed increase interest rates by 25 bps after the January 2027 meeting?',
+                outcomePrices: '["0.78", "0.22"]',
+                volume24hr: 245000,
+                liquidity: 900000,
+              },
+            ],
+          };
+        }
+        if (url.includes('kalshi.com')) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              markets: [
+                {
+                  ticker: 'KXGRID-SHORTAGE',
+                  title: 'Will US power grid shortage exceed 15GW?',
+                  yes_bid_dollars: '0.66',
+                  yes_ask_dollars: '0.70',
+                  volume_24h_fp: '42000',
+                },
+              ],
+            }),
+          };
+        }
+        throw new Error(`Unexpected fetch URL: ${url}`);
+      })
+    );
+
+    const app = Fastify({ logger: false });
+    await app.register(darwinRoutes, {
+      server: {
+        dataProvider: {
+          async getHistoricalPrices(symbol: string) {
+            return makeSyntheticPrices(symbol, 160, 0.0005, 0.012, 42);
+          },
+        },
+      },
+    });
+    await app.ready();
+
+    const resp = await app.inject({
+      method: 'GET',
+      url: '/api/v1/darwin/polytope?capital=100000',
+      headers: { origin: 'https://darwin.metaventionsai.com' },
+    });
+
+    expect(resp.statusCode).toBe(200);
+    expect(resp.headers['access-control-allow-origin']).toBe('https://darwin.metaventionsai.com');
+    const body = resp.json();
+    expect(body.success).toBe(true);
+    expect(body.data.dryRun).toBe(true);
+    expect(body.data.capitalUsd).toBe(100000);
+    expect(body.data.venues.polymarket.live).toBe(true);
+    expect(body.data.venues.kalshi.live).toBe(true);
+    expect(body.data.violationsAfter).toBe(0);
+    expect(body.data.crowdingR0After).toBe(0);
+    expect(body.data.seal.algorithm).toBe('Ed25519');
+    expect(typeof body.data.seal.receiptId).toBe('string');
+    expect(typeof body.data.seal.payloadHash).toBe('string');
+    expect(typeof body.data.seal.signature).toBe('string');
+    expect(typeof body.data.seal.publicKey).toBe('string');
+    expect(typeof body.data.seal.sealedAt).toBe('string');
+
+    const { seal, ...subject } = body.data;
+    expect(forensicSeal.verify(seal, subject).valid).toBe(true);
+    await app.close();
+  });
+
+  it('POST /api/v1/darwin/premortem runs clean demo on empty {}, enforces veto/CEP verdicts, CORS, and Ed25519 seal', async () => {
+    const app = Fastify({ logger: false });
+    await app.register(darwinRoutes, {
+      server: {
+        dataProvider: {
+          async getHistoricalPrices(symbol: string) {
+            return makeSyntheticPrices(symbol, 160, 0.0005, 0.012, 42);
+          },
+        },
+      },
+    });
+    await app.ready();
+
+    // 1. Empty {} demo request
+    const demoResp = await app.inject({
+      method: 'POST',
+      url: '/api/v1/darwin/premortem',
+      headers: { origin: 'https://grokbot-command-mcp.vercel.app' },
+      payload: {},
+    });
+    expect(demoResp.statusCode).toBe(200);
+    expect(demoResp.headers['access-control-allow-origin']).toBe(
+      'https://grokbot-command-mcp.vercel.app'
+    );
+    const demoBody = demoResp.json();
+    expect(demoBody.success).toBe(true);
+    expect(demoBody.data.dryRun).toBe(true);
+    expect(demoBody.data.verdict).toBe('COMMIT_ALLOWED');
+    expect(demoBody.data.dKlUnseen).toBe(0);
+    expect(demoBody.data.cepAudit.status).toBe('CERTIFIED');
+    const { seal: demoSeal, ...demoSubject } = demoBody.data;
+    expect(forensicSeal.verify(demoSeal, demoSubject).valid).toBe(true);
+
+    // 2. Vetoed pre-execution
+    const vetoResp = await app.inject({
+      method: 'POST',
+      url: '/api/v1/darwin/premortem',
+      payload: {
+        actionId: 'veto-test-01',
+        epitopeKey: 'portfolio::rebalance::crowded_clone',
+        pClean: 0.6,
+        pAnti: 0.92,
+        antibodyQ: 0.01,
+        lambda: 1.0,
+        vetoThreshold: 0.0,
+      },
+    });
+    expect(vetoResp.statusCode).toBe(200);
+    expect(vetoResp.json().data.verdict).toBe('VETOED_PRE_EXECUTION');
+
+    // 3. Metamorphic CEP quarantine
+    const cepResp = await app.inject({
+      method: 'POST',
+      url: '/api/v1/darwin/premortem',
+      payload: {
+        actionId: 'cep-unfair-01',
+        cepWitnessPass: true,
+        cepPerturbedPass: false,
+      },
+    });
+    expect(cepResp.statusCode).toBe(200);
+    const cepData = cepResp.json().data;
+    expect(cepData.verdict).toBe('QUARANTINE_VERIFIER');
+    expect(cepData.cepAudit.status).toBe('UNFAIR_TEST');
     await app.close();
   });
 });

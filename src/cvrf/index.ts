@@ -47,6 +47,55 @@ export type {
   Phase2BRegimeOptions,
   Phase2BRegimeReport,
 } from './BurstinessRegime.js';
+export {
+  DEFAULT_POLYTOPE_CONSTRAINTS,
+  DEFAULT_POLYTOPE_NODES,
+  KALSHI_MARKETS_URL,
+  POLYMARKET_GAMMA_URL,
+  detectPolytopeViolations,
+  issuePreCommitSeal,
+  jaccardOverlap,
+  parseKalshiMarkets,
+  parsePolymarketMarkets,
+  projectCoherentProbabilities,
+  runPolytopeOracleScan,
+} from './PolytopeOracle.js';
+export type {
+  LivePredictionMarketQuote,
+  PolytopeConstraint,
+  PolytopeHedgeLeg,
+  PolytopeNode,
+  PolytopeNodeSpec,
+  PolytopeOracleOptions,
+  PolytopeOraclePayload,
+  PolytopeOracleReport,
+  PolytopeRelation,
+  PolytopeVenueName,
+  PolytopeViolation,
+  PolytopeViolationType,
+  PreCommitSealReceipt,
+  VenueFetchStatus,
+} from './PolytopeOracle.js';
+export {
+  DEFAULT_EPITOPE_KEY,
+  DEFAULT_THYMUS_ANTIBODIES,
+  PREMORTEM_FORMULA,
+  canonicalizeEpitopeKey,
+  evaluateThymusPreMortem,
+  klBernoulli,
+  logit,
+  sigmoid,
+} from './ThymusPreMortem.js';
+export type {
+  CepAuditReport,
+  CepAuditStatus,
+  MatchedAntibodyScore,
+  PreMortemPayload,
+  PreMortemReport,
+  PreMortemRequest,
+  PreMortemVerdict,
+  StructuralAntibody,
+} from './ThymusPreMortem.js';
 
 // Persistent Manager (Supabase-backed for serverless)
 export {

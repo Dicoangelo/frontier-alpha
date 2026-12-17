@@ -188,6 +188,74 @@ describe('DarwinImmunePanel', () => {
         });
       }
 
+      if (url.startsWith('/api/v1/darwin/polytope')) {
+        const parsed = new URL(url, 'http://localhost');
+        const cap = Number(parsed.searchParams.get('capital') ?? 50000);
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            success: true,
+            data: {
+              engine: 'frontier-alpha-polytope-oracle-v2',
+              dryRun: true,
+              source: 'live_prediction_markets',
+              capitalUsd: cap,
+              venues: {
+                polymarket: { live: true, count: 40 },
+                kalshi: { live: true, count: 40 },
+              },
+              matchedLiveNodeCount: 2,
+              violationsBefore: 3,
+              violationsAfter: 0,
+              coherenceEdgeBps: 3340,
+              crowdingR0Before: 0.3333,
+              crowdingR0After: 0,
+              verdict: 'ARBITRAGE_OPPORTUNITY_DRY_RUN',
+              seal: {
+                receiptId: 'polytope-9f8e7d6c-1111',
+                payloadHash: 'abc123def456',
+                signature: 'sigBase64Polytope==',
+                publicKey: 'pubKeyBase64==',
+                sealedAt: '2026-12-17T00:00:00.000Z',
+                algorithm: 'Ed25519',
+              },
+            },
+          }),
+        });
+      }
+
+      if (url === '/api/v1/darwin/premortem' && init?.method === 'POST') {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            success: true,
+            data: {
+              engine: 'frontier-alpha-darwin-thymus-v2',
+              dryRun: true,
+              actionId: 'demo-chokepoint-rebalance-01',
+              epitopeKey: 'portfolio::rebalance::crowded_clone',
+              verdict: 'COMMIT_ALLOWED',
+              sImmune: 0.724418,
+              dKlUnseen: 0,
+              cepAudit: {
+                status: 'CERTIFIED',
+                cepViolation: false,
+              },
+              seal: {
+                receiptId: 'premortem-1a2b3c4d-2222',
+                payloadHash: 'fed789cba012',
+                signature: 'sigBase64PreMortem==',
+                publicKey: 'pubKeyBase64==',
+                sealedAt: '2026-12-17T00:00:00.000Z',
+                algorithm: 'Ed25519',
+              },
+            },
+          }),
+        });
+      }
+
       return Promise.reject(new Error(`Unexpected fetch URL: ${url}`));
     });
   });
@@ -467,6 +535,38 @@ describe('DarwinImmunePanel', () => {
     fireEvent.click(toggleBtn);
     expect(toggleBtn).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
+  });
+
+  it('renders PreMortem & Polytope Seal status strip, runs both live sealed actions, and links to darwin.metaventionsai.com/#frontier-v2', async () => {
+    render(<DarwinImmunePanel />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('premortem-polytope-seal-strip')).toBeInTheDocument();
+    });
+
+    const frontierV2Link = screen.getByRole('link', { name: /Open Frontier v2 Lab/i });
+    expect(frontierV2Link).toHaveAttribute(
+      'href',
+      'https://darwin.metaventionsai.com/#frontier-v2'
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Scan Live Polytope/i }));
+    await waitFor(() => {
+      const card = screen.getByTestId('polytope-seal-card');
+      expect(card).toHaveTextContent('PM live 40');
+      expect(card).toHaveTextContent('Kalshi live 40');
+      expect(card).toHaveTextContent('Breaches 3 -> 0 (3340 bps)');
+      expect(card).toHaveTextContent('Ed25519 polytope');
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Run PreMortem Seal/i }));
+    await waitFor(() => {
+      const card = screen.getByTestId('premortem-seal-card');
+      expect(card).toHaveTextContent('COMMIT_ALLOWED');
+      expect(card).toHaveTextContent('S_immune +0.724');
+      expect(card).toHaveTextContent('CEP CERTIFIED');
+      expect(card).toHaveTextContent('Ed25519 premorte');
+    });
   });
 
   it('contains zero em dashes in source and rendered UI', async () => {

@@ -12,6 +12,8 @@ import {
   ExternalLink,
   FlaskConical,
   Info,
+  KeyRound,
+  Radar,
   RefreshCw,
   ShieldCheck,
   X,
@@ -99,6 +101,49 @@ export interface FalsificationApiReport {
   verdict: 'VERIFIED' | 'DEAD_SALMON_BLOCKED' | string;
 }
 
+export interface Ed25519SealSnippet {
+  receiptId: string;
+  payloadHash: string;
+  signature: string;
+  publicKey: string;
+  sealedAt: string;
+  algorithm?: string;
+}
+
+export interface PolytopeApiReport {
+  engine: string;
+  dryRun: boolean;
+  source: 'live_prediction_markets' | 'verified_fallback_snapshot' | string;
+  capitalUsd: number;
+  venues: {
+    polymarket: { live: boolean; count: number };
+    kalshi: { live: boolean; count: number };
+  };
+  matchedLiveNodeCount: number;
+  violationsBefore: number;
+  violationsAfter: number;
+  coherenceEdgeBps: number;
+  crowdingR0Before: number;
+  crowdingR0After: number;
+  verdict: string;
+  seal: Ed25519SealSnippet;
+}
+
+export interface PreMortemApiReport {
+  engine: string;
+  dryRun: boolean;
+  actionId: string;
+  epitopeKey: string;
+  verdict: 'COMMIT_ALLOWED' | 'VETOED_PRE_EXECUTION' | 'QUARANTINE_VERIFIER' | string;
+  sImmune: number;
+  dKlUnseen: number;
+  cepAudit: {
+    status: string;
+    cepViolation: boolean;
+  };
+  seal: Ed25519SealSnippet;
+}
+
 type FalsificationPresetId = 'dead-salmon' | 'crowded-clone' | 'orthogonal-alpha';
 type GlossaryTermId = 'har-rv' | 'kim-jo-bn' | 'bh-fdr' | 'crowding-r0';
 type SleeveFilter = 'all' | 'core-equity' | 'defensive-reserve';
@@ -174,6 +219,7 @@ const SLEEVE_FILTERS: ReadonlyArray<{ id: SleeveFilter; label: string }> = [
 ];
 
 const DARWIN_DECK_URL = 'https://darwin.metaventionsai.com';
+const DARWIN_FRONTIER_V2_URL = 'https://darwin.metaventionsai.com/#frontier-v2';
 const EFFECTIVE_BETS_DARWIN = 2.82;
 const EFFECTIVE_BETS_BASELINE = 1.74;
 const BN_DEFENSIVE_THRESHOLD = 0.16;
@@ -688,7 +734,17 @@ export function DarwinImmunePanel() {
   const [copiedJson, setCopiedJson] = useState<boolean>(false);
   const [toast, setToast] = useState<ToastNotification | null>(null);
 
+  const [polytopeRunning, setPolytopeRunning] = useState<boolean>(false);
+  const [polytopeResult, setPolytopeResult] = useState<PolytopeApiReport | null>(null);
+  const [polytopeError, setPolytopeError] = useState<string | null>(null);
+
+  const [premortemRunning, setPremortemRunning] = useState<boolean>(false);
+  const [premortemResult, setPremortemResult] = useState<PreMortemApiReport | null>(null);
+  const [premortemError, setPremortemError] = useState<string | null>(null);
+
   const falsifyAbortRef = useRef<AbortController | null>(null);
+  const polytopeAbortRef = useRef<AbortController | null>(null);
+  const premortemAbortRef = useRef<AbortController | null>(null);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const toastCounterRef = useRef<number>(0);
@@ -762,6 +818,8 @@ export function DarwinImmunePanel() {
   useEffect(() => {
     return () => {
       falsifyAbortRef.current?.abort();
+      polytopeAbortRef.current?.abort();
+      premortemAbortRef.current?.abort();
       if (copyTimerRef.current) {
         clearTimeout(copyTimerRef.current);
       }
@@ -856,6 +914,93 @@ export function DarwinImmunePanel() {
     } finally {
       if (!controller.signal.aborted) {
         setFalsifyRunning(false);
+      }
+    }
+  };
+
+  const handleScanPolytope = async () => {
+    polytopeAbortRef.current?.abort();
+    const controller = new AbortController();
+    polytopeAbortRef.current = controller;
+
+    setPolytopeRunning(true);
+    setPolytopeError(null);
+
+    try {
+      const response = await fetch(`/api/v1/darwin/polytope?capital=${capital}`, {
+        signal: controller.signal,
+      });
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
+      }
+      const json = (await response.json()) as {
+        success?: boolean;
+        data?: PolytopeApiReport;
+        error?: { message?: string };
+      };
+      if (controller.signal.aborted) return;
+
+      if (json.success && json.data) {
+        setPolytopeResult(json.data);
+        pushToast(
+          `POLYTOPE-ORACLE sealed (${json.data.violationsBefore} -> ${json.data.violationsAfter} breaches, ${json.data.coherenceEdgeBps.toFixed(0)} bps, Ed25519 ${json.data.seal.receiptId.slice(0, 8)}).`,
+          'success'
+        );
+      } else {
+        setPolytopeError(json.error?.message ?? 'Polytope scan returned invalid payload');
+      }
+    } catch (err: unknown) {
+      if (controller.signal.aborted) return;
+      if (err instanceof Error && err.name === 'AbortError') return;
+      setPolytopeError('Failed to run live POLYTOPE-ORACLE scan');
+    } finally {
+      if (!controller.signal.aborted) {
+        setPolytopeRunning(false);
+      }
+    }
+  };
+
+  const handleRunPreMortem = async () => {
+    premortemAbortRef.current?.abort();
+    const controller = new AbortController();
+    premortemAbortRef.current = controller;
+
+    setPremortemRunning(true);
+    setPremortemError(null);
+
+    try {
+      const response = await fetch('/api/v1/darwin/premortem', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+        signal: controller.signal,
+      });
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
+      }
+      const json = (await response.json()) as {
+        success?: boolean;
+        data?: PreMortemApiReport;
+        error?: { message?: string };
+      };
+      if (controller.signal.aborted) return;
+
+      if (json.success && json.data) {
+        setPremortemResult(json.data);
+        pushToast(
+          `DARWIN-THYMUS PreMortem sealed: ${json.data.verdict} (S_immune ${json.data.sImmune >= 0 ? '+' : ''}${json.data.sImmune.toFixed(3)}, Ed25519 ${json.data.seal.receiptId.slice(0, 8)}).`,
+          json.data.verdict === 'COMMIT_ALLOWED' ? 'success' : 'warning'
+        );
+      } else {
+        setPremortemError(json.error?.message ?? 'PreMortem gate returned invalid payload');
+      }
+    } catch (err: unknown) {
+      if (controller.signal.aborted) return;
+      if (err instanceof Error && err.name === 'AbortError') return;
+      setPremortemError('Failed to execute live DARWIN-THYMUS PreMortem gate');
+    } finally {
+      if (!controller.signal.aborted) {
+        setPremortemRunning(false);
       }
     }
   };
@@ -1595,6 +1740,174 @@ export function DarwinImmunePanel() {
             ))}
           </div>
         )}
+      </div>
+
+      {/* Compact Live PreMortem & Polytope Seal Status Strip */}
+      <div
+        data-testid="premortem-polytope-seal-strip"
+        className="rounded-xl p-4 border space-y-3"
+        style={{
+          background:
+            'linear-gradient(135deg, rgba(56, 189, 248, 0.08) 0%, rgba(16, 17, 27, 0.88) 55%, rgba(168, 85, 247, 0.1) 100%)',
+          borderColor: 'rgba(56, 189, 248, 0.28)',
+        }}
+      >
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-2.5">
+          <div className="flex items-center gap-2">
+            <KeyRound className="w-4 h-4 text-sky-300 shrink-0" aria-hidden="true" />
+            <div>
+              <p className="mono text-[10px] uppercase tracking-[0.22em] text-sky-200">
+                DARWIN-THYMUS v2 · Ed25519 Pre-Commit Seal
+              </p>
+              <h4 className="text-sm font-semibold text-gray-100">
+                PreMortem &amp; Polytope Seal
+              </h4>
+            </div>
+          </div>
+
+          <a
+            href={DARWIN_FRONTIER_V2_URL}
+            target="_blank"
+            rel="noreferrer"
+            className={`mono text-[11px] font-semibold px-3 py-1.5 rounded-lg border border-sky-400/45 bg-sky-500/15 text-sky-100 hover:bg-sky-500/25 transition-colors motion-reduce:transition-none inline-flex items-center gap-1.5 self-start md:self-auto ${FOCUS_RING_CLASS}`}
+          >
+            <span>Open Frontier v2 Lab</span>
+            <ExternalLink className="w-3 h-3" aria-hidden="true" />
+          </a>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+          {/* POLYTOPE-ORACLE Live Strip Cell */}
+          <div
+            data-testid="polytope-seal-card"
+            className="rounded-lg p-3 border space-y-2"
+            style={{
+              background: 'rgba(5, 5, 8, 0.68)',
+              borderColor: 'rgba(255, 255, 255, 0.09)',
+            }}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5">
+                <Radar className="w-3.5 h-3.5 text-purple-300 shrink-0" aria-hidden="true" />
+                <span className="mono text-[11px] font-semibold text-gray-100">
+                  POLYTOPE-ORACLE
+                </span>
+                <span className="mono text-[10px] px-1.5 py-0.5 rounded border border-amber-400/35 bg-amber-500/10 text-amber-200">
+                  dryRun: true
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={handleScanPolytope}
+                disabled={polytopeRunning}
+                className={`mono text-[10px] font-semibold px-2.5 py-1 rounded-md border border-purple-400/50 bg-purple-500/20 text-purple-100 hover:bg-purple-500/30 disabled:opacity-60 inline-flex items-center gap-1.5 transition-colors motion-reduce:transition-none ${FOCUS_RING_CLASS}`}
+              >
+                {polytopeRunning ? (
+                  <RefreshCw className="w-3 h-3 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+                ) : (
+                  <Radar className="w-3 h-3" aria-hidden="true" />
+                )}
+                <span>{polytopeRunning ? 'Scanning...' : 'Scan Live Polytope'}</span>
+              </button>
+            </div>
+
+            {polytopeError && (
+              <p role="alert" className="text-[11px] text-rose-300 mono">
+                {polytopeError}
+              </p>
+            )}
+
+            {polytopeResult ? (
+              <div className="flex flex-wrap items-center gap-1.5 mono text-[10px] tabular-nums">
+                <span className="px-2 py-0.5 rounded-full border border-emerald-400/35 bg-emerald-500/15 text-emerald-200">
+                  PM {polytopeResult.venues.polymarket.live ? `live ${polytopeResult.venues.polymarket.count}` : 'fallback'}
+                </span>
+                <span className="px-2 py-0.5 rounded-full border border-sky-400/35 bg-sky-500/15 text-sky-200">
+                  Kalshi {polytopeResult.venues.kalshi.live ? `live ${polytopeResult.venues.kalshi.count}` : 'fallback'}
+                </span>
+                <span className="px-2 py-0.5 rounded-full border border-purple-400/35 bg-purple-500/15 text-purple-200">
+                  Breaches {polytopeResult.violationsBefore} -&gt; {polytopeResult.violationsAfter} ({polytopeResult.coherenceEdgeBps.toFixed(0)} bps)
+                </span>
+                <span className="px-2 py-0.5 rounded-full border border-white/15 bg-white/5 text-gray-200">
+                  R0 {polytopeResult.crowdingR0After.toFixed(2)} | Ed25519 {polytopeResult.seal.receiptId.slice(0, 8)}
+                </span>
+              </div>
+            ) : (
+              <p className="text-[11px] text-gray-400">
+                Live Polymarket + Kalshi 6-node Frechet-Boole coherence scan with 0.25x Kelly caps and Ed25519 pre-commit seal.
+              </p>
+            )}
+          </div>
+
+          {/* DARWIN-THYMUS PreMortem Live Strip Cell */}
+          <div
+            data-testid="premortem-seal-card"
+            className="rounded-lg p-3 border space-y-2"
+            style={{
+              background: 'rgba(5, 5, 8, 0.68)',
+              borderColor: 'rgba(255, 255, 255, 0.09)',
+            }}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5">
+                <ShieldCheck className="w-3.5 h-3.5 text-sky-300 shrink-0" aria-hidden="true" />
+                <span className="mono text-[11px] font-semibold text-gray-100">
+                  DARWIN-THYMUS PreMortem
+                </span>
+                <span className="mono text-[10px] px-1.5 py-0.5 rounded border border-emerald-400/35 bg-emerald-500/10 text-emerald-200">
+                  D_KL=0 unseen
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={handleRunPreMortem}
+                disabled={premortemRunning}
+                className={`mono text-[10px] font-semibold px-2.5 py-1 rounded-md border border-sky-400/50 bg-sky-500/20 text-sky-100 hover:bg-sky-500/30 disabled:opacity-60 inline-flex items-center gap-1.5 transition-colors motion-reduce:transition-none ${FOCUS_RING_CLASS}`}
+              >
+                {premortemRunning ? (
+                  <RefreshCw className="w-3 h-3 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+                ) : (
+                  <KeyRound className="w-3 h-3" aria-hidden="true" />
+                )}
+                <span>{premortemRunning ? 'Sealing...' : 'Run PreMortem Seal'}</span>
+              </button>
+            </div>
+
+            {premortemError && (
+              <p role="alert" className="text-[11px] text-rose-300 mono">
+                {premortemError}
+              </p>
+            )}
+
+            {premortemResult ? (
+              <div className="flex flex-wrap items-center gap-1.5 mono text-[10px] tabular-nums">
+                <span
+                  className={`px-2 py-0.5 rounded-full border ${
+                    premortemResult.verdict === 'COMMIT_ALLOWED'
+                      ? 'border-emerald-400/40 bg-emerald-500/15 text-emerald-200'
+                      : 'border-amber-400/40 bg-amber-500/15 text-amber-200'
+                  }`}
+                >
+                  {premortemResult.verdict}
+                </span>
+                <span className="px-2 py-0.5 rounded-full border border-sky-400/35 bg-sky-500/15 text-sky-200">
+                  S_immune {premortemResult.sImmune >= 0 ? '+' : ''}
+                  {premortemResult.sImmune.toFixed(3)}
+                </span>
+                <span className="px-2 py-0.5 rounded-full border border-purple-400/35 bg-purple-500/15 text-purple-200">
+                  CEP {premortemResult.cepAudit.status}
+                </span>
+                <span className="px-2 py-0.5 rounded-full border border-white/15 bg-white/5 text-gray-200">
+                  Ed25519 {premortemResult.seal.receiptId.slice(0, 8)}
+                </span>
+              </div>
+            ) : (
+              <p className="text-[11px] text-gray-400">
+                Action-level FLEx x PreMortem log-odds gate with Metamorphic CEP audit and Ed25519 signed commit receipt.
+              </p>
+            )}
+          </div>
+        </div>
       </div>
 
       {/* Collapsible Dry-Run Paper Rebalance Blotter + Copy JSON */}

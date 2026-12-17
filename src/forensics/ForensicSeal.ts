@@ -29,7 +29,12 @@ import {
 import { canonicalize } from './canonical.js';
 import { logger } from '../lib/logger.js';
 
-export type SealSubjectType = 'backtest' | 'insight' | 'performance_report';
+export type SealSubjectType =
+  | 'backtest'
+  | 'insight'
+  | 'performance_report'
+  | 'polytope_forecast'
+  | 'premortem_verdict';
 
 export interface SealedReceipt {
   sealId: string;

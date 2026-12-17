@@ -18,8 +18,18 @@ import {
   computePhase2BRegime,
   type Phase2BRegimeReport,
 } from '../cvrf/BurstinessRegime.js';
+import { runPolytopeOracleScan } from '../cvrf/PolytopeOracle.js';
+import {
+  evaluateThymusPreMortem,
+  type PreMortemRequest,
+} from '../cvrf/ThymusPreMortem.js';
 import { logger } from '../observability/logger.js';
 import type { APIResponse, Price } from '../types/index.js';
+
+const ALLOWED_DARWIN_ORIGINS = new Set([
+  'https://darwin.metaventionsai.com',
+  'https://grokbot-command-mcp.vercel.app',
+]);
 
 interface RouteContext {
   server: {
@@ -204,6 +214,15 @@ async function buildLiveRegimeSnapshot(
 
 export async function darwinRoutes(fastify: FastifyInstance, opts: RouteContext) {
   const { server } = opts;
+
+  fastify.addHook('onSend', async (request, reply, payload) => {
+    const origin = request.headers.origin;
+    if (origin && ALLOWED_DARWIN_ORIGINS.has(origin) && !reply.getHeader('access-control-allow-origin')) {
+      reply.header('Access-Control-Allow-Origin', origin);
+      reply.header('Vary', 'Origin');
+    }
+    return payload;
+  });
 
   // GET /api/v1/darwin/regime?capital=50000&refresh=false
   fastify.get<{
@@ -390,6 +409,68 @@ export async function darwinRoutes(fastify: FastifyInstance, opts: RouteContext)
         factorSeries: seriesMap,
       });
 
+      return {
+        success: true,
+        data: report,
+        meta: {
+          timestamp: new Date(),
+          requestId: request.id,
+          latencyMs: Date.now() - start,
+        },
+      };
+    }
+  );
+
+  // GET /api/v1/darwin/polytope?capital=100000
+  fastify.get<{
+    Querystring: { capital?: string };
+    Reply: APIResponse<unknown>;
+  }>(
+    '/api/v1/darwin/polytope',
+    { preHandler: publicRateLimit },
+    async (request, reply) => {
+      const start = Date.now();
+      const rawCapital = Number(request.query.capital ?? 100000);
+      const capitalUsd = Number.isFinite(rawCapital)
+        ? Math.max(1000, Math.min(100_000_000, rawCapital))
+        : 100000;
+
+      try {
+        const report = await runPolytopeOracleScan({ capitalUsd });
+        return {
+          success: true,
+          data: report,
+          meta: {
+            timestamp: new Date(),
+            requestId: request.id,
+            latencyMs: Date.now() - start,
+          },
+        };
+      } catch (err) {
+        logger.error({ err }, 'Darwin POLYTOPE-ORACLE scan failed');
+        return reply.status(502).send({
+          success: false,
+          error: {
+            code: 'UPSTREAM_ERROR',
+            message: 'Failed to run POLYTOPE-ORACLE coherence scan',
+          },
+        });
+      }
+    }
+  );
+
+  // POST /api/v1/darwin/premortem
+  fastify.post<{
+    Body: PreMortemRequest | undefined;
+    Reply: APIResponse<unknown>;
+  }>(
+    '/api/v1/darwin/premortem',
+    { preHandler: publicRateLimit },
+    async (request) => {
+      const start = Date.now();
+      const body =
+        request.body && typeof request.body === 'object' ? request.body : {};
+      const report = evaluateThymusPreMortem(body);
       return {
         success: true,
         data: report,

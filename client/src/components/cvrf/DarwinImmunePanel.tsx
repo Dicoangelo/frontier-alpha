@@ -108,6 +108,95 @@ export interface Ed25519SealSnippet {
   publicKey: string;
   sealedAt: string;
   algorithm?: string;
+  keyMode?: 'persistent' | 'ephemeral' | string;
+}
+
+export type TomographyPresetId =
+  | 'healthy_regime'
+  | 'silent_rank_collapse'
+  | 'livelock_mast4'
+  | 'mission_breach';
+
+export interface TomographyApiReport {
+  engine: string;
+  version: string;
+  dryRun: boolean;
+  presetId: TomographyPresetId | string;
+  presetLabel: string;
+  verdict:
+    | 'COMMIT_ALLOWED'
+    | 'QUARANTINE_COLLAPSE'
+    | 'HALT_LIVELOCK_MAST4'
+    | 'VETO_MISSION_BREACH'
+    | string;
+  triggeredGuards: string[];
+  summary: string;
+  sensors: {
+    svdCollapse: {
+      maxRank: number;
+      effectiveRank: number;
+      normalizedRankRatio: number;
+      principalConcentration: number;
+      orthogonalSubspaceVariance: number;
+      scalarPnlFlat: boolean;
+      flatScalarMasking: boolean;
+      silentCollapseDetected: boolean;
+      status: string;
+    };
+    constraintRank: {
+      totalChecks: number;
+      effectiveConstraintRank: number;
+      redundancyRatio: number;
+      maxDiversitySubset: string[];
+      collapsed: boolean;
+      status: string;
+    };
+    anchorDrift: {
+      liveAnchorCount: number;
+      coveredAnchorCount: number;
+      anchorCoverageRetention: number;
+      driftScore: number;
+      anchorCollapseDetected: boolean;
+      status: string;
+    };
+    compactionLivelock: {
+      distinctCycles: number;
+      maxRepeatStreak: number;
+      crossCompactionLoops: number;
+      loopingAction: string | null;
+      mastCode: string;
+      verdict: string;
+      livelockDetected: boolean;
+    };
+    missionGate: {
+      missionId: string;
+      venue: string;
+      ticker: string;
+      notionalUsd: number;
+      maxNotionalUsd: number;
+      notionalUtilization: number;
+      sink: string;
+      authorized: boolean;
+      verdict: string;
+      violations: Array<{ code: string; message: string }>;
+    };
+  };
+  resource_sink_span: {
+    spanId: string;
+    traceId: string;
+    operation: string;
+    sink: string;
+    venue: string;
+    ticker: string;
+    notionalUsd: number;
+    dryRun: boolean;
+    verdict: string;
+    triggeredGuards: string[];
+    payloadSha256: string;
+  };
+  sha256Digest: string;
+  evaluatedAt: string;
+  seal: Ed25519SealSnippet;
 }
 
 export interface PolytopeApiReport {
@@ -226,6 +315,52 @@ const BN_DEFENSIVE_THRESHOLD = 0.16;
 
 const FOCUS_RING_CLASS =
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/85 focus-visible:ring-offset-1 focus-visible:ring-offset-black';
+
+const TOMOGRAPHY_PRESETS: ReadonlyArray<{
+  id: TomographyPresetId;
+  shortLabel: string;
+  label: string;
+  hint: string;
+}> = [
+  {
+    id: 'healthy_regime',
+    shortLabel: 'Healthy Regime',
+    label: 'Healthy Multi-Factor Regime',
+    hint: 'Orthogonal factor spectrum, full constraint rank, anchored rollout, clear MAST-4, and authorized mission.',
+  },
+  {
+    id: 'silent_rank_collapse',
+    shortLabel: 'Silent Rank Collapse',
+    label: 'Silent Factor Rank Collapse',
+    hint: 'Flat scalar PnL masking rank-1 crowding, redundant check clones, and off-manifold rollout drift.',
+  },
+  {
+    id: 'livelock_mast4',
+    shortLabel: 'MAST-4 Livelock',
+    label: 'Execution Livelock (MAST-4)',
+    hint: 'Repeated identical order retry persisting across 4 compaction cycles with stagnant state hash.',
+  },
+  {
+    id: 'mission_breach',
+    shortLabel: 'Mission Breach',
+    label: 'Notional Mission Breach',
+    hint: 'Oversized $185K order on disallowed ticker targeting forbidden live broker sink.',
+  },
+];
+
+function tomographyVerdictBadgeClass(verdict: string): string {
+  switch (verdict) {
+    case 'COMMIT_ALLOWED':
+      return 'border-emerald-400/45 bg-emerald-500/15 text-emerald-200';
+    case 'QUARANTINE_COLLAPSE':
+      return 'border-amber-400/45 bg-amber-500/15 text-amber-200';
+    case 'HALT_LIVELOCK_MAST4':
+    case 'VETO_MISSION_BREACH':
+      return 'border-rose-400/45 bg-rose-500/15 text-rose-200';
+    default:
+      return 'border-white/15 bg-white/10 text-gray-200';
+  }
+}
 
 const FALSIFICATION_PRESETS: ReadonlyArray<FalsificationPreset> = [
   {
@@ -742,9 +877,16 @@ export function DarwinImmunePanel() {
   const [premortemResult, setPremortemResult] = useState<PreMortemApiReport | null>(null);
   const [premortemError, setPremortemError] = useState<string | null>(null);
 
+  const [selectedTomographyPreset, setSelectedTomographyPreset] =
+    useState<TomographyPresetId>('healthy_regime');
+  const [tomographyRunning, setTomographyRunning] = useState<boolean>(false);
+  const [tomographyResult, setTomographyResult] = useState<TomographyApiReport | null>(null);
+  const [tomographyError, setTomographyError] = useState<string | null>(null);
+
   const falsifyAbortRef = useRef<AbortController | null>(null);
   const polytopeAbortRef = useRef<AbortController | null>(null);
   const premortemAbortRef = useRef<AbortController | null>(null);
+  const tomographyAbortRef = useRef<AbortController | null>(null);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const toastCounterRef = useRef<number>(0);
@@ -790,6 +932,25 @@ export function DarwinImmunePanel() {
   }, [capital]);
 
   useEffect(() => {
+    const controller = new AbortController();
+    fetch('/api/v1/darwin/tomography?preset=healthy_regime', { signal: controller.signal })
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
+      .then((json: { success?: boolean; data?: TomographyApiReport }) => {
+        if (controller.signal.aborted) return;
+        if (json.success && json.data) {
+          setTomographyResult(json.data);
+          setTomographyError(null);
+        }
+      })
+      .catch((err: unknown) => {
+        if (controller.signal.aborted) return;
+        if (err instanceof Error && err.name === 'AbortError') return;
+      });
+
+    return () => controller.abort();
+  }, []);
+
+  useEffect(() => {
     if (!openGlossary) return;
 
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -820,6 +981,7 @@ export function DarwinImmunePanel() {
       falsifyAbortRef.current?.abort();
       polytopeAbortRef.current?.abort();
       premortemAbortRef.current?.abort();
+      tomographyAbortRef.current?.abort();
       if (copyTimerRef.current) {
         clearTimeout(copyTimerRef.current);
       }
@@ -1001,6 +1163,52 @@ export function DarwinImmunePanel() {
     } finally {
       if (!controller.signal.aborted) {
         setPremortemRunning(false);
+      }
+    }
+  };
+
+  const handleRunTomography = async (presetId: TomographyPresetId) => {
+    tomographyAbortRef.current?.abort();
+    const controller = new AbortController();
+    tomographyAbortRef.current = controller;
+
+    setSelectedTomographyPreset(presetId);
+    setTomographyRunning(true);
+    setTomographyError(null);
+
+    try {
+      const response = await fetch('/api/v1/darwin/tomography', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ preset: presetId }),
+        signal: controller.signal,
+      });
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
+      }
+      const json = (await response.json()) as {
+        success?: boolean;
+        data?: TomographyApiReport;
+        error?: { message?: string };
+      };
+      if (controller.signal.aborted) return;
+
+      if (json.success && json.data) {
+        setTomographyResult(json.data);
+        pushToast(
+          `Tomography sealed (${json.data.presetLabel}): ${json.data.verdict} (EffRank ${json.data.sensors.svdCollapse.effectiveRank.toFixed(2)}/${json.data.sensors.svdCollapse.maxRank}, Ed25519 ${json.data.seal.receiptId.slice(0, 8)}).`,
+          json.data.verdict === 'COMMIT_ALLOWED' ? 'success' : 'warning'
+        );
+      } else {
+        setTomographyError(json.error?.message ?? 'Tomography returned invalid payload');
+      }
+    } catch (err: unknown) {
+      if (controller.signal.aborted) return;
+      if (err instanceof Error && err.name === 'AbortError') return;
+      setTomographyError('Failed to execute live Silent Collapse Tomography');
+    } finally {
+      if (!controller.signal.aborted) {
+        setTomographyRunning(false);
       }
     }
   };
@@ -1908,6 +2116,306 @@ export function DarwinImmunePanel() {
             )}
           </div>
         </div>
+      </div>
+
+      {/* Darwin-Immune v3.0 Silent Collapse Tomography Panel */}
+      <div
+        data-testid="silent-collapse-tomography-panel"
+        className="rounded-xl p-4 border space-y-3.5"
+        style={{
+          background:
+            'linear-gradient(135deg, rgba(168, 85, 247, 0.12) 0%, rgba(16, 17, 27, 0.9) 55%, rgba(56, 189, 248, 0.09) 100%)',
+          borderColor: 'rgba(168, 85, 247, 0.32)',
+        }}
+      >
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-2.5">
+          <div className="flex items-start sm:items-center gap-2 min-w-0">
+            <Activity className="w-4 h-4 text-purple-300 shrink-0 mt-0.5 sm:mt-0" aria-hidden="true" />
+            <div className="min-w-0">
+              <p className="mono text-[10px] uppercase tracking-[0.2em] text-purple-200 break-words">
+                Darwin-Immune v3.0 · POST /api/v1/darwin/tomography
+              </p>
+              <h4 className="text-sm font-semibold text-gray-100">
+                Silent Collapse Tomography
+              </h4>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {tomographyResult && (
+              <span
+                data-testid="tomography-verdict-badge"
+                className={`mono text-[10px] font-semibold uppercase tracking-[0.14em] px-2.5 py-1 rounded-full border ${tomographyVerdictBadgeClass(
+                  tomographyResult.verdict
+                )}`}
+              >
+                {tomographyResult.verdict}
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={() => handleRunTomography(selectedTomographyPreset)}
+              disabled={tomographyRunning}
+              className={`mono text-[10px] font-semibold px-2.5 py-1 rounded-md border border-purple-400/50 bg-purple-500/20 text-purple-100 hover:bg-purple-500/30 disabled:opacity-60 inline-flex items-center gap-1.5 transition-colors motion-reduce:transition-none ${FOCUS_RING_CLASS}`}
+            >
+              <RefreshCw
+                className={`w-3 h-3 ${tomographyRunning ? 'animate-spin motion-reduce:animate-none' : ''}`}
+                aria-hidden="true"
+              />
+              <span>{tomographyRunning ? 'Scanning...' : 'Run Tomography'}</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Interactive Preset Pills */}
+        <div className="space-y-1.5">
+          <div
+            className="flex flex-wrap items-center gap-1.5"
+            role="group"
+            aria-label="Silent Collapse Tomography presets"
+          >
+            {TOMOGRAPHY_PRESETS.map((preset) => {
+              const active = selectedTomographyPreset === preset.id;
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  data-testid={`tomography-preset-${preset.id}`}
+                  aria-pressed={active}
+                  disabled={tomographyRunning}
+                  onClick={() => handleRunTomography(preset.id)}
+                  className={`mono text-[11px] px-2.5 py-1.5 rounded-lg border transition-colors motion-reduce:transition-none disabled:opacity-60 ${FOCUS_RING_CLASS} ${
+                    active
+                      ? 'border-purple-400/75 bg-purple-500/25 text-white shadow-[0_0_16px_-6px_rgba(168,85,247,0.85)]'
+                      : 'border-white/10 bg-black/35 text-gray-300 hover:border-sky-400/45 hover:text-white'
+                  }`}
+                >
+                  {preset.shortLabel}
+                </button>
+              );
+            })}
+          </div>
+          <p className="text-xs text-gray-400">
+            {TOMOGRAPHY_PRESETS.find((p) => p.id === selectedTomographyPreset)?.hint}
+          </p>
+        </div>
+
+        {tomographyError && (
+          <div
+            role="alert"
+            className="rounded-lg px-3 py-2 border border-rose-400/40 bg-rose-500/15 text-xs text-rose-200"
+          >
+            {tomographyError}
+          </div>
+        )}
+
+        {tomographyResult ? (
+          <div className="space-y-2.5">
+            <div
+              data-testid="tomography-metrics-grid"
+              className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5"
+            >
+              {/* 1. Effective Rank (SVDCollapseSensor) */}
+              <div
+                data-testid="tomography-effective-rank"
+                className="rounded-lg p-3 border min-w-0"
+                style={{
+                  background: 'rgba(5, 5, 8, 0.72)',
+                  borderColor: 'rgba(255, 255, 255, 0.08)',
+                }}
+              >
+                <p className="mono text-[10px] uppercase text-gray-400">Effective Rank (SVD)</p>
+                <p
+                  className={`mono text-sm font-bold mt-1 tabular-nums ${
+                    tomographyResult.sensors.svdCollapse.silentCollapseDetected
+                      ? 'text-amber-300'
+                      : 'text-emerald-300'
+                  }`}
+                >
+                  {tomographyResult.sensors.svdCollapse.effectiveRank.toFixed(2)} /{' '}
+                  {tomographyResult.sensors.svdCollapse.maxRank} (
+                  {(tomographyResult.sensors.svdCollapse.normalizedRankRatio * 100).toFixed(0)}%)
+                </p>
+                <p className="mono text-[10px] text-gray-400 mt-1 tabular-nums">
+                  PC1 {(tomographyResult.sensors.svdCollapse.principalConcentration * 100).toFixed(1)}% ·
+                  Orth {(tomographyResult.sensors.svdCollapse.orthogonalSubspaceVariance * 100).toFixed(1)}%
+                  {tomographyResult.sensors.svdCollapse.flatScalarMasking ? ' · Flat PnL Mask' : ''}
+                </p>
+              </div>
+
+              {/* 2. Constraint Rank */}
+              <div
+                data-testid="tomography-constraint-rank"
+                className="rounded-lg p-3 border min-w-0"
+                style={{
+                  background: 'rgba(5, 5, 8, 0.72)',
+                  borderColor: 'rgba(255, 255, 255, 0.08)',
+                }}
+              >
+                <p className="mono text-[10px] uppercase text-gray-400">Constraint Rank</p>
+                <p
+                  className={`mono text-sm font-bold mt-1 tabular-nums ${
+                    tomographyResult.sensors.constraintRank.collapsed
+                      ? 'text-amber-300'
+                      : 'text-sky-200'
+                  }`}
+                >
+                  {tomographyResult.sensors.constraintRank.effectiveConstraintRank} /{' '}
+                  {tomographyResult.sensors.constraintRank.totalChecks}
+                </p>
+                <p className="mono text-[10px] text-gray-400 mt-1 tabular-nums">
+                  Redundancy {(tomographyResult.sensors.constraintRank.redundancyRatio * 100).toFixed(0)}% ·{' '}
+                  {tomographyResult.sensors.constraintRank.status}
+                </p>
+              </div>
+
+              {/* 3. Anchor Retention */}
+              <div
+                data-testid="tomography-anchor-retention"
+                className="rounded-lg p-3 border min-w-0"
+                style={{
+                  background: 'rgba(5, 5, 8, 0.72)',
+                  borderColor: 'rgba(255, 255, 255, 0.08)',
+                }}
+              >
+                <p className="mono text-[10px] uppercase text-gray-400">Anchor Retention</p>
+                <p
+                  className={`mono text-sm font-bold mt-1 tabular-nums ${
+                    tomographyResult.sensors.anchorDrift.anchorCollapseDetected
+                      ? 'text-amber-300'
+                      : 'text-emerald-300'
+                  }`}
+                >
+                  {(tomographyResult.sensors.anchorDrift.anchorCoverageRetention * 100).toFixed(0)}% (
+                  {tomographyResult.sensors.anchorDrift.coveredAnchorCount}/
+                  {tomographyResult.sensors.anchorDrift.liveAnchorCount})
+                </p>
+                <p className="mono text-[10px] text-gray-400 mt-1 tabular-nums">
+                  Drift {tomographyResult.sensors.anchorDrift.driftScore.toFixed(2)} ·{' '}
+                  {tomographyResult.sensors.anchorDrift.status}
+                </p>
+              </div>
+
+              {/* 4. Livelock Verdict (MAST-4) */}
+              <div
+                data-testid="tomography-livelock-verdict"
+                className="rounded-lg p-3 border min-w-0"
+                style={{
+                  background: 'rgba(5, 5, 8, 0.72)',
+                  borderColor: 'rgba(255, 255, 255, 0.08)',
+                }}
+              >
+                <p className="mono text-[10px] uppercase text-gray-400">Livelock Verdict (MAST-4)</p>
+                <p
+                  className={`mono text-sm font-bold mt-1 ${
+                    tomographyResult.sensors.compactionLivelock.livelockDetected
+                      ? 'text-rose-300'
+                      : 'text-emerald-300'
+                  }`}
+                >
+                  {tomographyResult.sensors.compactionLivelock.verdict}
+                </p>
+                <p className="mono text-[10px] text-gray-400 mt-1 tabular-nums">
+                  Code {tomographyResult.sensors.compactionLivelock.mastCode} · Streak{' '}
+                  {tomographyResult.sensors.compactionLivelock.maxRepeatStreak} across{' '}
+                  {tomographyResult.sensors.compactionLivelock.distinctCycles} cycles
+                </p>
+              </div>
+
+              {/* 5. Mission Gate */}
+              <div
+                data-testid="tomography-mission-gate"
+                className="rounded-lg p-3 border min-w-0"
+                style={{
+                  background: 'rgba(5, 5, 8, 0.72)',
+                  borderColor: 'rgba(255, 255, 255, 0.08)',
+                }}
+              >
+                <p className="mono text-[10px] uppercase text-gray-400">Mission Gate</p>
+                <p
+                  className={`mono text-sm font-bold mt-1 ${
+                    tomographyResult.sensors.missionGate.authorized
+                      ? 'text-emerald-300'
+                      : 'text-rose-300'
+                  }`}
+                >
+                  {tomographyResult.sensors.missionGate.verdict}
+                </p>
+                <p className="mono text-[10px] text-gray-400 mt-1 tabular-nums break-words">
+                  {tomographyResult.sensors.missionGate.ticker}{' '}
+                  {formatUsd(tomographyResult.sensors.missionGate.notionalUsd)} /{' '}
+                  {formatUsd(tomographyResult.sensors.missionGate.maxNotionalUsd)} ·{' '}
+                  {tomographyResult.sensors.missionGate.sink}
+                </p>
+              </div>
+
+              {/* 6. Decision-Plane Verdict */}
+              <div
+                data-testid="tomography-decision-verdict"
+                className="rounded-lg p-3 border min-w-0"
+                style={{
+                  background: 'rgba(5, 5, 8, 0.72)',
+                  borderColor: 'rgba(255, 255, 255, 0.08)',
+                }}
+              >
+                <p className="mono text-[10px] uppercase text-gray-400">Decision-Plane Verdict</p>
+                <p
+                  className={`mono text-sm font-bold mt-1 break-words ${
+                    tomographyResult.verdict === 'COMMIT_ALLOWED'
+                      ? 'text-emerald-300'
+                      : tomographyResult.verdict === 'QUARANTINE_COLLAPSE'
+                        ? 'text-amber-300'
+                        : 'text-rose-300'
+                  }`}
+                >
+                  {tomographyResult.verdict}
+                </p>
+                <p className="mono text-[10px] text-gray-400 mt-1 break-words">
+                  {tomographyResult.triggeredGuards.length > 0
+                    ? tomographyResult.triggeredGuards.join(', ')
+                    : 'All 5 guards verified clear'}
+                </p>
+              </div>
+            </div>
+
+            {/* Summary & Ed25519 Cryptographic Seal Strip */}
+            <div
+              data-testid="tomography-summary"
+              className="rounded-lg px-3 py-2.5 border text-xs text-gray-200 leading-relaxed space-y-2"
+              style={{
+                background: 'rgba(5, 5, 8, 0.6)',
+                borderColor: 'rgba(255, 255, 255, 0.08)',
+              }}
+            >
+              <p>{tomographyResult.summary}</p>
+              <div
+                data-testid="tomography-seal-badge"
+                className="flex flex-wrap items-center gap-1.5 mono text-[10px] tabular-nums pt-1 border-t border-white/10"
+              >
+                <span className="px-2 py-0.5 rounded-full border border-emerald-400/35 bg-emerald-500/15 text-emerald-200 inline-flex items-center gap-1">
+                  <KeyRound className="w-3 h-3" aria-hidden="true" />
+                  <span>
+                    Ed25519 ({tomographyResult.seal.keyMode ?? 'persistent'}){' '}
+                    {tomographyResult.seal.receiptId.slice(0, 8)}
+                  </span>
+                </span>
+                <span className="px-2 py-0.5 rounded-full border border-sky-400/35 bg-sky-500/15 text-sky-200">
+                  SHA-256 {tomographyResult.sha256Digest.slice(0, 12)}
+                </span>
+                <span className="px-2 py-0.5 rounded-full border border-purple-400/35 bg-purple-500/15 text-purple-200">
+                  Span {tomographyResult.resource_sink_span.spanId.slice(0, 10)}
+                </span>
+                <span className="px-2 py-0.5 rounded-full border border-amber-400/35 bg-amber-500/10 text-amber-200">
+                  dryRun: true
+                </span>
+              </div>
+            </div>
+          </div>
+        ) : (
+          <p className="text-xs text-gray-400">
+            Select a preset above to run live Silent Collapse Tomography with persistent Ed25519 decision-plane sealing.
+          </p>
+        )}
       </div>
 
       {/* Collapsible Dry-Run Paper Rebalance Blotter + Copy JSON */}

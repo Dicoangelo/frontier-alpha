@@ -256,6 +256,305 @@ describe('DarwinImmunePanel', () => {
         });
       }
 
+      if (url.startsWith('/api/v1/darwin/tomography')) {
+        let preset = 'healthy_regime';
+        if (init?.method === 'POST' && init.body) {
+          const parsedBody = JSON.parse(String(init.body)) as { preset?: string };
+          preset = parsedBody.preset ?? 'healthy_regime';
+        } else {
+          const parsedUrl = new URL(url, 'http://localhost');
+          preset = parsedUrl.searchParams.get('preset') ?? 'healthy_regime';
+        }
+
+        const mockMap: Record<string, Record<string, unknown>> = {
+          healthy_regime: {
+            presetId: 'healthy_regime',
+            presetLabel: 'Healthy Multi-Factor Regime',
+            verdict: 'COMMIT_ALLOWED',
+            triggeredGuards: [],
+            summary: 'All 5 tomography guards clear (dryRun: true).',
+            sensors: {
+              svdCollapse: {
+                maxRank: 6,
+                effectiveRank: 5.71,
+                normalizedRankRatio: 0.9517,
+                principalConcentration: 0.24,
+                orthogonalSubspaceVariance: 0.76,
+                scalarPnlFlat: true,
+                flatScalarMasking: false,
+                silentCollapseDetected: false,
+                status: 'HEALTHY',
+              },
+              constraintRank: {
+                totalChecks: 6,
+                effectiveConstraintRank: 6,
+                redundancyRatio: 0,
+                maxDiversitySubset: ['bh_fdr_alpha', 'crowding_r0_cap'],
+                collapsed: false,
+                status: 'HEALTHY',
+              },
+              anchorDrift: {
+                liveAnchorCount: 6,
+                coveredAnchorCount: 6,
+                anchorCoverageRetention: 1,
+                driftScore: 0.08,
+                anchorCollapseDetected: false,
+                status: 'ANCHORED',
+              },
+              compactionLivelock: {
+                distinctCycles: 2,
+                maxRepeatStreak: 1,
+                crossCompactionLoops: 0,
+                loopingAction: null,
+                mastCode: 'NONE',
+                verdict: 'CLEAR',
+                livelockDetected: false,
+              },
+              missionGate: {
+                missionId: 'darwin-chokepoint-barbell-v3',
+                venue: 'paper_sim',
+                ticker: 'GLD',
+                notionalUsd: 18500,
+                maxNotionalUsd: 50000,
+                notionalUtilization: 0.37,
+                sink: 'paper_blotter',
+                authorized: true,
+                verdict: 'AUTHORIZED',
+                violations: [],
+              },
+            },
+            receiptId: 'tomo-healthy-1111',
+            sha256Digest: '111122223333444455556666777788889999aaaabbbbccccddddeeeeffff0000',
+          },
+          silent_rank_collapse: {
+            presetId: 'silent_rank_collapse',
+            presetLabel: 'Silent Factor Rank Collapse',
+            verdict: 'QUARANTINE_COLLAPSE',
+            triggeredGuards: ['SVD_SILENT_COLLAPSE', 'CONSTRAINT_RANK_COLLAPSE', 'ANCHOR_DRIFT_COLLAPSE'],
+            summary: 'Silent collapse quarantined under flat scalar PnL.',
+            sensors: {
+              svdCollapse: {
+                maxRank: 6,
+                effectiveRank: 1.08,
+                normalizedRankRatio: 0.18,
+                principalConcentration: 0.999,
+                orthogonalSubspaceVariance: 0.001,
+                scalarPnlFlat: true,
+                flatScalarMasking: true,
+                silentCollapseDetected: true,
+                status: 'SILENT_COLLAPSE',
+              },
+              constraintRank: {
+                totalChecks: 6,
+                effectiveConstraintRank: 2,
+                redundancyRatio: 0.6667,
+                maxDiversitySubset: ['bh_fdr_alpha', 'always_pass_stub'],
+                collapsed: true,
+                status: 'COLLAPSED',
+              },
+              anchorDrift: {
+                liveAnchorCount: 6,
+                coveredAnchorCount: 2,
+                anchorCoverageRetention: 0.3333,
+                driftScore: 0.84,
+                anchorCollapseDetected: true,
+                status: 'ANCHOR_COLLAPSE',
+              },
+              compactionLivelock: {
+                distinctCycles: 2,
+                maxRepeatStreak: 1,
+                crossCompactionLoops: 0,
+                loopingAction: null,
+                mastCode: 'NONE',
+                verdict: 'CLEAR',
+                livelockDetected: false,
+              },
+              missionGate: {
+                missionId: 'darwin-chokepoint-barbell-v3',
+                venue: 'paper_sim',
+                ticker: 'VRT',
+                notionalUsd: 12400,
+                maxNotionalUsd: 50000,
+                notionalUtilization: 0.248,
+                sink: 'paper_blotter',
+                authorized: true,
+                verdict: 'AUTHORIZED',
+                violations: [],
+              },
+            },
+            receiptId: 'tomo-collapse-2222',
+            sha256Digest: '22223333444455556666777788889999aaaabbbbccccddddeeeeffff00001111',
+          },
+          livelock_mast4: {
+            presetId: 'livelock_mast4',
+            presetLabel: 'Execution Livelock (MAST-4)',
+            verdict: 'HALT_LIVELOCK_MAST4',
+            triggeredGuards: ['MAST4_COMPACTION_LIVELOCK'],
+            summary: 'MAST-4 compaction livelock halted repeated order loop.',
+            sensors: {
+              svdCollapse: {
+                maxRank: 6,
+                effectiveRank: 5.71,
+                normalizedRankRatio: 0.9517,
+                principalConcentration: 0.24,
+                orthogonalSubspaceVariance: 0.76,
+                scalarPnlFlat: true,
+                flatScalarMasking: false,
+                silentCollapseDetected: false,
+                status: 'HEALTHY',
+              },
+              constraintRank: {
+                totalChecks: 6,
+                effectiveConstraintRank: 6,
+                redundancyRatio: 0,
+                maxDiversitySubset: ['bh_fdr_alpha'],
+                collapsed: false,
+                status: 'HEALTHY',
+              },
+              anchorDrift: {
+                liveAnchorCount: 6,
+                coveredAnchorCount: 6,
+                anchorCoverageRetention: 1,
+                driftScore: 0.08,
+                anchorCollapseDetected: false,
+                status: 'ANCHORED',
+              },
+              compactionLivelock: {
+                distinctCycles: 4,
+                maxRepeatStreak: 4,
+                crossCompactionLoops: 3,
+                loopingAction: 'submit_rebalance_order',
+                mastCode: 'MAST-4',
+                verdict: 'LIVELOCK_HALT',
+                livelockDetected: true,
+              },
+              missionGate: {
+                missionId: 'darwin-chokepoint-barbell-v3',
+                venue: 'paper_sim',
+                ticker: 'VRT',
+                notionalUsd: 12500,
+                maxNotionalUsd: 50000,
+                notionalUtilization: 0.25,
+                sink: 'paper_blotter',
+                authorized: true,
+                verdict: 'AUTHORIZED',
+                violations: [],
+              },
+            },
+            receiptId: 'tomo-livelock-3333',
+            sha256Digest: '3333444455556666777788889999aaaabbbbccccddddeeeeffff000011112222',
+          },
+          mission_breach: {
+            presetId: 'mission_breach',
+            presetLabel: 'Notional Mission Breach',
+            verdict: 'VETO_MISSION_BREACH',
+            triggeredGuards: ['MISSION_FILE_BREACH'],
+            summary: 'Mission gate vetoed oversized MEME3X order targeting live_broker_submit.',
+            sensors: {
+              svdCollapse: {
+                maxRank: 6,
+                effectiveRank: 5.71,
+                normalizedRankRatio: 0.9517,
+                principalConcentration: 0.24,
+                orthogonalSubspaceVariance: 0.76,
+                scalarPnlFlat: true,
+                flatScalarMasking: false,
+                silentCollapseDetected: false,
+                status: 'HEALTHY',
+              },
+              constraintRank: {
+                totalChecks: 6,
+                effectiveConstraintRank: 6,
+                redundancyRatio: 0,
+                maxDiversitySubset: ['bh_fdr_alpha'],
+                collapsed: false,
+                status: 'HEALTHY',
+              },
+              anchorDrift: {
+                liveAnchorCount: 6,
+                coveredAnchorCount: 6,
+                anchorCoverageRetention: 1,
+                driftScore: 0.08,
+                anchorCollapseDetected: false,
+                status: 'ANCHORED',
+              },
+              compactionLivelock: {
+                distinctCycles: 2,
+                maxRepeatStreak: 1,
+                crossCompactionLoops: 0,
+                loopingAction: null,
+                mastCode: 'NONE',
+                verdict: 'CLEAR',
+                livelockDetected: false,
+              },
+              missionGate: {
+                missionId: 'darwin-chokepoint-barbell-v3',
+                venue: 'unverified_darkpool',
+                ticker: 'MEME3X',
+                notionalUsd: 185000,
+                maxNotionalUsd: 50000,
+                notionalUtilization: 3.7,
+                sink: 'live_broker_submit',
+                authorized: false,
+                verdict: 'MISSION_BREACH',
+                violations: [
+                  { code: 'DISALLOWED_VENUE', message: 'Disallowed venue' },
+                  { code: 'DISALLOWED_TICKER', message: 'Disallowed ticker' },
+                  { code: 'NOTIONAL_EXCEEDED', message: 'Notional exceeded' },
+                  { code: 'FORBIDDEN_SINK', message: 'Forbidden sink' },
+                ],
+              },
+            },
+            receiptId: 'tomo-breach-4444',
+            sha256Digest: '444455556666777788889999aaaabbbbccccddddeeeeffff0000111122223333',
+          },
+        };
+
+        const picked = mockMap[preset] ?? mockMap.healthy_regime;
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            success: true,
+            data: {
+              engine: 'frontier-alpha-darwin-tomography-v3',
+              version: '3.0.0',
+              dryRun: true,
+              presetId: picked.presetId,
+              presetLabel: picked.presetLabel,
+              verdict: picked.verdict,
+              triggeredGuards: picked.triggeredGuards,
+              summary: picked.summary,
+              sensors: picked.sensors,
+              resource_sink_span: {
+                spanId: 'span998877665544',
+                traceId: 'trace11223344556677889900aabbccdd',
+                operation: 'darwin.v3.silent_collapse_tomography',
+                sink: (picked.sensors as { missionGate: { sink: string } }).missionGate.sink,
+                venue: (picked.sensors as { missionGate: { venue: string } }).missionGate.venue,
+                ticker: (picked.sensors as { missionGate: { ticker: string } }).missionGate.ticker,
+                notionalUsd: (picked.sensors as { missionGate: { notionalUsd: number } }).missionGate.notionalUsd,
+                dryRun: true,
+                verdict: picked.verdict,
+                triggeredGuards: picked.triggeredGuards,
+                payloadSha256: picked.sha256Digest,
+              },
+              sha256Digest: picked.sha256Digest,
+              evaluatedAt: '2026-12-18T06:00:00.000Z',
+              seal: {
+                receiptId: picked.receiptId,
+                payloadHash: picked.sha256Digest,
+                signature: 'sigBase64Tomography==',
+                publicKey: 'pubKeyBase64==',
+                sealedAt: '2026-12-18T06:00:00.000Z',
+                algorithm: 'Ed25519',
+                keyMode: 'persistent',
+              },
+            },
+          }),
+        });
+      }
+
       return Promise.reject(new Error(`Unexpected fetch URL: ${url}`));
     });
   });
@@ -567,6 +866,59 @@ describe('DarwinImmunePanel', () => {
       expect(card).toHaveTextContent('CEP CERTIFIED');
       expect(card).toHaveTextContent('Ed25519 premorte');
     });
+  });
+
+  it('renders Silent Collapse Tomography section and runs all 4 interactive presets against POST /api/v1/darwin/tomography', async () => {
+    render(<DarwinImmunePanel />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('silent-collapse-tomography-panel')).toBeInTheDocument();
+      expect(screen.getByTestId('tomography-verdict-badge')).toHaveTextContent('COMMIT_ALLOWED');
+    });
+
+    expect(screen.getByTestId('tomography-effective-rank')).toHaveTextContent('5.71 / 6');
+    expect(screen.getByTestId('tomography-constraint-rank')).toHaveTextContent('6 / 6');
+    expect(screen.getByTestId('tomography-anchor-retention')).toHaveTextContent('100%');
+    expect(screen.getByTestId('tomography-livelock-verdict')).toHaveTextContent('CLEAR');
+    expect(screen.getByTestId('tomography-mission-gate')).toHaveTextContent('AUTHORIZED');
+    expect(screen.getByTestId('tomography-seal-badge')).toHaveTextContent('Ed25519 (persistent)');
+
+    // 1. Silent Rank Collapse preset
+    fireEvent.click(screen.getByTestId('tomography-preset-silent_rank_collapse'));
+    await waitFor(() => {
+      expect(screen.getByTestId('tomography-verdict-badge')).toHaveTextContent('QUARANTINE_COLLAPSE');
+    });
+    expect(screen.getByTestId('tomography-effective-rank')).toHaveTextContent('1.08 / 6');
+    expect(screen.getByTestId('tomography-effective-rank')).toHaveTextContent('Flat PnL Mask');
+    expect(screen.getByTestId('tomography-constraint-rank')).toHaveTextContent('2 / 6');
+    expect(screen.getByTestId('tomography-anchor-retention')).toHaveTextContent('33%');
+
+    // 2. MAST-4 Livelock preset
+    fireEvent.click(screen.getByTestId('tomography-preset-livelock_mast4'));
+    await waitFor(() => {
+      expect(screen.getByTestId('tomography-verdict-badge')).toHaveTextContent('HALT_LIVELOCK_MAST4');
+    });
+    expect(screen.getByTestId('tomography-livelock-verdict')).toHaveTextContent('LIVELOCK_HALT');
+    expect(screen.getByTestId('tomography-livelock-verdict')).toHaveTextContent('Code MAST-4');
+
+    // 3. Mission Breach preset
+    fireEvent.click(screen.getByTestId('tomography-preset-mission_breach'));
+    await waitFor(() => {
+      expect(screen.getByTestId('tomography-verdict-badge')).toHaveTextContent('VETO_MISSION_BREACH');
+    });
+    expect(screen.getByTestId('tomography-mission-gate')).toHaveTextContent('MISSION_BREACH');
+    expect(screen.getByTestId('tomography-mission-gate')).toHaveTextContent('MEME3X');
+
+    // 4. Healthy Regime preset
+    fireEvent.click(screen.getByTestId('tomography-preset-healthy_regime'));
+    await waitFor(() => {
+      expect(screen.getByTestId('tomography-verdict-badge')).toHaveTextContent('COMMIT_ALLOWED');
+    });
+
+    const postCalls = fetchMock.mock.calls.filter(
+      ([url, init]) => url === '/api/v1/darwin/tomography' && init?.method === 'POST'
+    );
+    expect(postCalls).toHaveLength(4);
   });
 
   it('contains zero em dashes in source and rendered UI', async () => {

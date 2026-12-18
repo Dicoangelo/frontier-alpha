@@ -96,6 +96,45 @@ export type {
   PreMortemVerdict,
   StructuralAntibody,
 } from './ThymusPreMortem.js';
+export {
+  AnchorDriftGuard,
+  CompactionLivelockGuard,
+  ConstraintRankAuditor,
+  MissionFileGate,
+  SVDCollapseSensor,
+  TOMOGRAPHY_PRESET_DEFINITIONS,
+  getTomographyDemoSnapshot,
+  jacobiSymmetricEigenvalues,
+  resolveTomographyPresetId,
+  runSilentCollapseTomography,
+} from './SilentCollapseTomography.js';
+export type {
+  AnchorDriftInput,
+  AnchorDriftReport,
+  CompactionLivelockInput,
+  CompactionLivelockReport,
+  CompactionTraceEvent,
+  ConstraintCheckRow,
+  ConstraintRankInput,
+  ConstraintRankReport,
+  DecisionPlaneVerdict,
+  MissionContract,
+  MissionGateInput,
+  MissionGateReport,
+  MissionViolation,
+  MissionViolationCode,
+  ProposedTradeAction,
+  ResourceSinkSpan,
+  SVDCollapseInput,
+  SVDCollapseReport,
+  TomographyDemoSnapshot,
+  TomographyDemoSnapshotPayload,
+  TomographyPayload,
+  TomographyPresetId,
+  TomographyPresetSummary,
+  TomographyReport,
+  TomographyRequest,
+} from './SilentCollapseTomography.js';
 
 // Persistent Manager (Supabase-backed for serverless)
 export {

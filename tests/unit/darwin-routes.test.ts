@@ -278,4 +278,64 @@ describe('Darwin Routes (/api/v1/darwin/falsify + /api/v1/darwin/regime)', () =>
     expect(cepData.cepAudit.status).toBe('UNFAIR_TEST');
     await app.close();
   });
+
+  it('GET & POST /api/v1/darwin/tomography return all 4 presets, resource_sink_span, and valid Ed25519 seals', async () => {
+    const app = Fastify({ logger: false });
+    await app.register(darwinRoutes, {
+      server: {
+        dataProvider: {
+          async getHistoricalPrices(symbol: string) {
+            return makeSyntheticPrices(symbol, 160, 0.0005, 0.012, 42);
+          },
+        },
+      },
+    });
+    await app.ready();
+
+    // 1. GET demo snapshot with 4 presets
+    const getResp = await app.inject({
+      method: 'GET',
+      url: '/api/v1/darwin/tomography',
+      headers: { origin: 'https://darwin.metaventionsai.com' },
+    });
+    expect(getResp.statusCode).toBe(200);
+    expect(getResp.headers['access-control-allow-origin']).toBe('https://darwin.metaventionsai.com');
+    const getBody = getResp.json();
+    expect(getBody.success).toBe(true);
+    expect(getBody.data.engine).toBe('frontier-alpha-darwin-tomography-v3');
+    expect(getBody.data.dryRun).toBe(true);
+    expect(getBody.data.verdict).toBe('COMMIT_ALLOWED');
+    expect(getBody.data.presets).toHaveLength(4);
+    expect(getBody.data.resource_sink_span.operation).toBe('darwin.v3.silent_collapse_tomography');
+    expect(getBody.data.seal.algorithm).toBe('Ed25519');
+    const { seal: getSeal, ...getSubject } = getBody.data;
+    expect(forensicSeal.verify(getSeal, getSubject).valid).toBe(true);
+
+    // 2. POST all 4 presets and verify each verdict + Ed25519 seal
+    const expectedVerdicts: Record<string, string> = {
+      healthy_regime: 'COMMIT_ALLOWED',
+      silent_rank_collapse: 'QUARANTINE_COLLAPSE',
+      livelock_mast4: 'HALT_LIVELOCK_MAST4',
+      mission_breach: 'VETO_MISSION_BREACH',
+    };
+
+    for (const [preset, expectedVerdict] of Object.entries(expectedVerdicts)) {
+      const postResp = await app.inject({
+        method: 'POST',
+        url: '/api/v1/darwin/tomography',
+        payload: { preset },
+      });
+      expect(postResp.statusCode).toBe(200);
+      const postBody = postResp.json();
+      expect(postBody.success).toBe(true);
+      expect(postBody.data.verdict).toBe(expectedVerdict);
+      expect(postBody.data.dryRun).toBe(true);
+      expect(postBody.data.sha256Digest).toMatch(/^[a-f0-9]{64}$/);
+      expect(postBody.data.seal.algorithm).toBe('Ed25519');
+      const { seal: postSeal, ...postSubject } = postBody.data;
+      expect(forensicSeal.verify(postSeal, postSubject).valid).toBe(true);
+    }
+
+    await app.close();
+  });
 });

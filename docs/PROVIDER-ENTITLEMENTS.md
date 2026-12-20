@@ -1,11 +1,11 @@
-# Provider entitlements — measured, not assumed
+# Provider entitlements: measured, not assumed
 
 Polygon.io was acquired by **Massive** (2026-06); 403 bodies now point at
 `massive.com/pricing`. The plan is **Stocks Starter**.
 
 Every row below is an **observed response** against the production key on
 **2026-07-30**, not a reading of the pricing page. Re-measure before trusting
-this file — that is the entire point of it.
+this file: that is the entire point of it.
 
 ## REST
 
@@ -13,10 +13,10 @@ this file — that is the entire point of it.
 |---|---|
 | `/v2/aggs/ticker/{T}/prev` | ✅ 200 |
 | `/v2/aggs/ticker/{T}/range/1/{day,minute}/…` | ✅ 200, `status: DELAYED` (15-min) |
-| `/v2/aggs/grouped/locale/us/market/stocks/{date}` | ✅ 200 — **12,479 tickers in one call** |
+| `/v2/aggs/grouped/locale/us/market/stocks/{date}` | ✅ 200: **12,479 tickers in one call** |
 | `/v2/snapshot/…` (any form) | ❌ 403 `NOT_AUTHORIZED` |
 | `/v2/last/trade/{T}` | ❌ 403 `NOT_AUTHORIZED` |
-| `/v3/snapshot/options/{T}` | ❌ 403 — needs a separate Options plan |
+| `/v3/snapshot/options/{T}` | ❌ 403: needs a separate Options plan |
 | History older than ~5 years (2021 and earlier) | ❌ 403 |
 | Call rate | ✅ Unlimited (10 distinct tickers, no throttle) |
 
@@ -46,7 +46,7 @@ history across thousands of tickers, which this app does not do.
 
 A 403 here is **silent**. `fetchFromPolygon` returned an empty map on
 `!response.ok`, and the edge handler wrapped that as
-`{"success":true,"data":null}` — so a plan-tier rejection was indistinguishable
+`{"success":true,"data":null}`: so a plan-tier rejection was indistinguishable
 from "no data" to every layer above it, including `/health`.
 
 It survived for months because the health probe called
@@ -61,7 +61,7 @@ comment *and* into `CLAUDE.md`. Confident prose is not measurement.
 Rules:
 
 1. Never widen an endpoint without re-measuring entitlement against the live key.
-2. Never let a provider rejection exit through a success path — 401/403 must
+2. Never let a provider rejection exit through a success path: 401/403 must
    surface as `PROVIDER_NOT_ENTITLED`, not as an empty result.
 3. Point health probes at the *same call* the feature makes.
 
@@ -77,7 +77,7 @@ for path in \
   'v2/last/trade/AAPL' \
   'v3/snapshot/options/AAPL'
 do
-  # NB: do not name this variable `status` — it is read-only in zsh.
+  # NB: do not name this variable `status`: it is read-only in zsh.
   result=$(curl -s "https://api.polygon.io/${path}?apiKey=${K}" \
     | grep -o '"status":"[A-Z_]*"' | head -1)
   printf '%-52s %s\n' "$path" "${result:-<no status field>}"
@@ -85,12 +85,12 @@ done
 ```
 
 Expect `OK` or `DELAYED` for the two `aggs` paths and `NOT_AUTHORIZED` for the
-other three. Any change means the plan changed — update the tables above and
+other three. Any change means the plan changed: update the tables above and
 re-check `probePolygon`.
 
 ## Related
 
-- `src/data/MarketDataProvider.ts` — entitlement table repeated inline at
+- `src/data/MarketDataProvider.ts`: entitlement table repeated inline at
   `fetchPolygonQuote`, deliberately, so it is read at the point of change.
-- `src/routes/health.ts` — `probePolygon` issues the quote path's exact call.
-- `CHANGELOG.md` `[1.14.0]` — the full incident.
+- `src/routes/health.ts`: `probePolygon` issues the quote path's exact call.
+- `CHANGELOG.md` `[1.14.0]`: the full incident.

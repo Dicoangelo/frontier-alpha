@@ -1,6 +1,8 @@
 import { useState, useCallback, useEffect, useRef, lazy, Suspense } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
+import { ExternalLink } from 'lucide-react';
 import { HeroEnhanced } from '@/components/landing/HeroEnhanced';
+import { LandingSpectralPreview } from '@/components/landing/LandingSpectralPreview';
 
 // Below-the-fold sections lazy-load so the hero ships in the smallest bundle.
 const DemoPreview = lazy(() => import('@/components/landing/DemoPreview').then(m => ({ default: m.DemoPreview })));
@@ -81,21 +83,111 @@ export function Landing() {
     <div className="min-h-screen bg-[var(--color-bg)] flex flex-col" data-testid="visual-landing-ready">
       <div className="sovereign-bar fixed top-0 left-0 right-0 z-50" />
 
-      {/* ── Top auth strip — Sign In + Sign Up always visible ─────────────── */}
-      <div className="absolute top-0 left-0 right-0 z-40 pt-1.5 px-4 sm:px-6 flex justify-end items-center gap-3">
-        <button
-          onClick={handleSignin}
-          className="mono text-[10px] tracking-[0.3em] uppercase text-[var(--color-text-muted)] hover:text-[var(--color-text)] px-3 py-2 transition-colors animate-press"
+      {/* Black Amethyst Top Nav Bar */}
+      <header
+        className="fixed top-[2px] left-0 right-0 z-40 border-b backdrop-blur-md"
+        style={{
+          backgroundColor: 'rgba(5, 5, 8, 0.88)',
+          borderColor: 'rgba(255, 255, 255, 0.09)',
+        }}
+        data-testid="landing-top-nav"
+      >
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-6 min-w-0">
+            <Link to="/landing" className="flex items-center gap-2.5 shrink-0">
+              <img
+                src="/metaventions-logo.png"
+                alt="Frontier Alpha"
+                width={28}
+                height={28}
+                className="w-7 h-7 rounded-sm"
+              />
+              <span className="text-sm font-black tracking-tight text-gray-100 whitespace-nowrap">
+                Frontier <span className="text-purple-400">Alpha</span>
+              </span>
+              <span className="hidden sm:inline-block mono text-[9px] tracking-[0.2em] uppercase px-1.5 py-0.5 rounded border border-purple-400/35 bg-purple-500/15 text-purple-200">
+                v2.0.0
+              </span>
+            </Link>
+
+            <nav
+              aria-label="Primary navigation"
+              className="hidden lg:flex items-center gap-4 text-[11px] mono tracking-[0.12em] uppercase text-gray-300"
+            >
+              <Link to="/" className="hover:text-sky-300 transition-colors whitespace-nowrap">
+                Live Dashboard
+              </Link>
+              <Link to="/boundary" className="hover:text-sky-300 transition-colors whitespace-nowrap">
+                BoundaryCore Spectral Radar
+              </Link>
+              <a
+                href="https://hq.metaventionsai.com/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 hover:text-purple-300 transition-colors whitespace-nowrap"
+              >
+                <span>Metaventions HQ</span>
+                <ExternalLink className="w-3 h-3 opacity-70" aria-hidden="true" />
+              </a>
+              <a
+                href="https://horizon.metaventionsai.com/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 hover:text-purple-300 transition-colors whitespace-nowrap"
+              >
+                <span>Horizon</span>
+                <ExternalLink className="w-3 h-3 opacity-70" aria-hidden="true" />
+              </a>
+              <a
+                href="https://hq.metaventionsai.com/audit"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 hover:text-sky-300 transition-colors whitespace-nowrap"
+              >
+                <span>Zero-Upload Auditor</span>
+                <ExternalLink className="w-3 h-3 opacity-70" aria-hidden="true" />
+              </a>
+            </nav>
+          </div>
+
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+            <button
+              onClick={handleSignin}
+              className="mono text-[10px] tracking-[0.25em] uppercase text-gray-300 hover:text-white px-2.5 sm:px-3 py-2 transition-colors animate-press"
+            >
+              Sign In
+            </button>
+            <button
+              onClick={handleSignup}
+              className="px-3.5 sm:px-4 py-2 bg-[image:var(--gradient-sovereign)] text-white rounded-sm mono text-[10px] font-black tracking-[0.25em] uppercase animate-press animate-lift shadow-[0_4px_20px_rgba(168,85,247,0.35)] hover:brightness-110 whitespace-nowrap"
+            >
+              Sign Up Free
+            </button>
+          </div>
+        </div>
+
+        {/* Compact mobile link strip */}
+        <nav
+          aria-label="Mobile quick links"
+          className="flex lg:hidden items-center gap-4 px-4 pb-2 overflow-x-auto mono text-[10px] tracking-[0.12em] uppercase text-gray-400"
         >
-          Sign In
-        </button>
-        <button
-          onClick={handleSignup}
-          className="px-4 py-2 bg-[image:var(--gradient-sovereign)] text-white rounded-sm mono text-[10px] font-black tracking-[0.3em] uppercase animate-press animate-lift shadow-[0_4px_20px_rgba(123,44,255,0.3)] hover:brightness-110"
-        >
-          Sign Up Free
-        </button>
-      </div>
+          <Link to="/" className="hover:text-sky-300 whitespace-nowrap">
+            Live Dashboard
+          </Link>
+          <Link to="/boundary" className="hover:text-sky-300 whitespace-nowrap">
+            Spectral Radar
+          </Link>
+          <a href="https://hq.metaventionsai.com/" target="_blank" rel="noopener noreferrer" className="hover:text-purple-300 whitespace-nowrap">
+            Metaventions HQ
+          </a>
+          <a href="https://horizon.metaventionsai.com/" target="_blank" rel="noopener noreferrer" className="hover:text-purple-300 whitespace-nowrap">
+            Horizon
+          </a>
+          <a href="https://hq.metaventionsai.com/audit" target="_blank" rel="noopener noreferrer" className="hover:text-sky-300 whitespace-nowrap">
+            Zero-Upload Auditor
+          </a>
+        </nav>
+      </header>
 
       <HeroEnhanced
         onAnalyze={handleAnalyze}
@@ -116,7 +208,9 @@ export function Landing() {
         </div>
       )}
 
-      {/* ── Analyze your portfolio (preserved from v1) ───────────────────── */}
+      <LandingSpectralPreview />
+
+      {/* Analyze your portfolio */}
       <section className="relative px-4 sm:px-6 py-6 sm:py-8 border-t border-[var(--color-border-light)]">
         <div className="w-full max-w-6xl mx-auto">
          <div className="max-w-2xl mx-auto">
@@ -125,7 +219,7 @@ export function Landing() {
               Paste a portfolio. Get the model's read.
             </h2>
             <p className="mt-2 text-sm text-[var(--color-text-secondary)]">
-              Up to 20 symbols. We score each on 80+ factors and explain the output.
+              Up to 20 symbols. Scored across 76+ quantitative factors with CVRF reasoning and Ed25519 receipt metadata.
             </p>
           </div>
 
@@ -188,9 +282,31 @@ export function Landing() {
       <footer className="mt-auto border-t border-[var(--color-border-light)] py-6 px-4 sm:px-6">
         <div className="max-w-6xl mx-auto flex flex-col md:flex-row items-center justify-between gap-4">
           <div className="text-[10px] text-[var(--color-text-muted)] mono tracking-[0.2em] uppercase">
-            Powered by <span className="text-[var(--color-accent-text)]">Metaventions AI</span> — institutional-grade factor models
+            Powered by <span className="text-[var(--color-accent-text)]">Metaventions AI</span>: institutional-grade factor models (paperTradingOnly: true)
           </div>
-          <nav className="flex gap-6" aria-label="Footer navigation">
+          <nav className="flex flex-wrap justify-center gap-5" aria-label="Footer navigation">
+            <Link
+              to="/boundary"
+              className="text-[10px] text-[var(--color-text-muted)] hover:text-[var(--color-accent-secondary-text)] mono tracking-[0.2em] uppercase transition-colors"
+            >
+              BoundaryCore
+            </Link>
+            <a
+              href="https://hq.metaventionsai.com/audit"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-[10px] text-[var(--color-text-muted)] hover:text-[var(--color-accent-secondary-text)] mono tracking-[0.2em] uppercase transition-colors"
+            >
+              Zero-Upload Auditor
+            </a>
+            <a
+              href="https://horizon.metaventionsai.com/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-[10px] text-[var(--color-text-muted)] hover:text-[var(--color-accent-secondary-text)] mono tracking-[0.2em] uppercase transition-colors"
+            >
+              Horizon
+            </a>
             <button
               onClick={() => navigate('/login')}
               className="text-[10px] text-[var(--color-text-muted)] hover:text-[var(--color-accent-secondary-text)] mono tracking-[0.2em] uppercase transition-colors"

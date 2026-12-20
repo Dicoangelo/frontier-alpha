@@ -1,4 +1,4 @@
-# Credential rotation — 2026-08 leaked-key incident
+# Credential rotation: 2026-08 leaked-key incident
 
 Status: **keys not yet rotated.** This document is the procedure, not a record of
 one. Update the checklist as you go.
@@ -7,7 +7,7 @@ one. Update the checklist as you go.
 
 `github.com/Dicoangelo/frontier-alpha` is a **public** repo. A real `.env` was
 committed in `b2f7184` (2026-02-03) and deleted in `3657f72` (2026-02-12).
-Deleting a file does not remove its blob — the content stayed reachable.
+Deleting a file does not remove its blob: the content stayed reachable.
 
 A second, separately-introduced leak sat in `scripts/intel-bridge.ts`:
 
@@ -21,20 +21,20 @@ rather than by filename:
 | Path | Commits | Live in HEAD | Purge strategy |
 |---|---|---|---|
 | `.env` | 84 | no | drop the path entirely |
-| `scripts/intel-bridge.ts` | 28 | **yes** | redact in place — the path must survive |
+| `scripts/intel-bridge.ts` | 28 | **yes** | redact in place: the path must survive |
 
 **112 commits.** HEAD and the working tree are clean today; this is history-only.
 
 ## Why the exposure is worse than it looks
 
 The Polygon key was **never rotated**, and on 2026-06-23 it was upgraded to the
-paid **Stocks Starter** plan (see CLAUDE.md — *"same POLYGON_API_KEY, no
-rotation — upgrading the plan lifts the limit on the existing key"*). A key
+paid **Stocks Starter** plan (see CLAUDE.md: *"same POLYGON_API_KEY, no
+rotation: upgrading the plan lifts the limit on the existing key"*). A key
 published since February now carries:
 
 - unlimited call rate
 - grouped-daily calls returning 12,481 tickers at once
-- **Flat Files S3 access** — those credentials are the Access Key ID plus *the
+- **Flat Files S3 access**: those credentials are the Access Key ID plus *the
   API key as the secret*, so the leaked key is also an object-store credential
 
 The v1.2.6 note that the key was "rotated" refers to re-storing the **same** key
@@ -44,7 +44,7 @@ correctly after `echo` truncated it 32→30 chars. A format fix, not a new key.
 
 | Provider | Self-serve revoke | Consequence |
 |---|---|---|
-| Polygon / Massive | yes — regenerate at `polygon.io/dashboard/api-keys` | old key dies immediately; real remediation |
+| Polygon / Massive | yes: regenerate at `polygon.io/dashboard/api-keys` | old key dies immediately; real remediation |
 | Alpha Vantage | **no** | their support page grants keys *"lifetime access"* and publishes only a subscription-cancellation workflow |
 
 For Alpha Vantage the only path is: claim a new key, swap it in, then email
@@ -54,7 +54,7 @@ rewriting git history will not un-leak it.**
 
 ## Verified live exposure (2026-08-23)
 
-Not inferred. An **anonymous** request — no token, no login — returns the keys:
+Not inferred. An **anonymous** request: no token, no login: returns the keys:
 
 ```
 GET https://api.github.com/repos/Dicoangelo/frontier-alpha
@@ -82,7 +82,7 @@ Two accounts outside your control are serving the live Polygon key right now.
 `git filter-repo` on the origin, a force-push, and a GitHub Support cache purge
 do nothing to them.
 
-**Therefore rotation is not the first of several remediations — it is the only
+**Therefore rotation is not the first of several remediations: it is the only
 one that works.** The history rewrite is still worth doing so the origin stops
 being a source, but treating it as the fix would leave the key live.
 
@@ -104,13 +104,13 @@ forks. Doing the rewrite first just adds delay before the key is dead.
 
 ### 2. Propagate to all four surfaces
 
-`POLYGON_API_KEY` must be exactly 32 chars. **Always `printf`, never `echo`** —
+`POLYGON_API_KEY` must be exactly 32 chars. **Always `printf`, never `echo`** -
 `echo` appends a newline, `vercel env add` takes it verbatim, and the result
 401s silently. That is the v1.2.6 incident, already recorded in
 `schemas/env-schema.json`.
 
 Rotating kills the old key instantly, so production is broken until every
-surface carries the new one. Use the script — it validates the value against
+surface carries the new one. Use the script: it validates the value against
 `schemas/env-schema.json` BEFORE distributing, then writes all four surfaces:
 
 ```bash
@@ -141,19 +141,19 @@ curl -s https://frontier-alpha.metaventionsai.com/api/v1/health/integrations \
 
 Independent of the leak, this store is broken and has kept CI red since
 2026-08-18. **Measured** by dispatching the `secrets-audit` job on 2026-08-23
-(run `32609303298`) — not inferred:
+(run `32609303298`): not inferred:
 
 | Secret | State | Length |
 |---|---|---|
 | `SUPABASE_URL` | literal `\n` appended | 42 |
 | `SUPABASE_SERVICE_KEY` | literal `\n` appended | 221 |
 | `SUPABASE_ANON_KEY` | literal `\n` appended | 210 |
-| `CRON_SECRET` | absent / empty | — |
+| `CRON_SECRET` | absent / empty |: |
 | `VITE_SUPABASE_URL` | clean | 40 |
 | `VITE_SUPABASE_ANON_KEY` | clean | 208 |
 
 **Three** secrets are corrupted, not one. Each ends in the two characters
-`\` + `n` — classic `echo` interpolation. All three were written at
+`\` + `n`: classic `echo` interpolation. All three were written at
 `2026-06-17T01:36:36-37Z`, seconds apart: one scripted batch. The `VITE_` pair
 was written a second later by some other path and is clean.
 
@@ -166,11 +166,11 @@ Two consequences worth being precise about:
 - `SUPABASE_SERVICE_KEY` also carries `\n`, so `Invalid API key` was **literally
   true**. Repairing only the URL would not have turned CI green. Fix all three.
 
-`VERCEL_TOKEN` is also absent, so the weekly Vercel value audit has never run —
+`VERCEL_TOKEN` is also absent, so the weekly Vercel value audit has never run -
 it warns and skips.
 
 ```bash
-# printf, not echo — echo is what put the \n there in the first place.
+# printf, not echo: echo is what put the \n there in the first place.
 # Pull the true values from Vercel, which the audit shows is the clean copy:
 vercel env pull .env.tmp --environment=production
 
@@ -241,15 +241,15 @@ cached views of the removed objects to be purged.
 
 Ask them about the forks in the same request. `hahzterry/frontier-alpha` and
 `dorucioclea/frontier-alpha` serve the leaked blob and you have no way to rewrite
-them yourself — Support can act on a fork network for a credential leak. Do not
+them yourself: Support can act on a fork network for a credential leak. Do not
 wait on that answer before rotating; assume the key stays public forever.
 
 ## Why no tooling caught any of this
 
 Verified in the GitHub UI on 2026-08-18: `secret_scanning` and `push_protection`
 were **already enabled** and missed both keys. Polygon and Alpha Vantage are not
-GitHub partner patterns, and the two features that would have caught them —
-`secret_scanning_non_provider_patterns` and `secret_scanning_validity_checks` —
+GitHub partner patterns, and the two features that would have caught them -
+`secret_scanning_non_provider_patterns` and `secret_scanning_validity_checks` -
 do not exist for a personal-account public repo. They are paid Secret Protection
 features. `PATCH /repos/{owner}/{repo}` with those fields returns **HTTP 200 and
 silently changes nothing.**

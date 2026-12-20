@@ -7,6 +7,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.0.0] - 2026-12-19
+
+### BoundaryCore v0.5.0, Spectral Crowding Radar, Public `/boundary`, and Docs Overhaul
+
+Major release uniting Frontier Alpha's Cognitive Factor Intelligence Platform with the Metaventions BoundaryCore `v0.5.0` spectral crowding, tomography, and cryptographic receipt stack across PRs `#87` through `#98`, paired with a Black Amethyst visual overhaul and repository hygiene pass.
+
+#### Added: BoundaryCore `v0.5.0` & Darwin-Immune Engines
+
+- **Cross-Family Spectral Contagion & Factor Crowding Radar (`#97`)**: Added pure-TypeScript, zero-native-dependency spectral engine (`src/services/spectralRadar.ts`), `GET`/`POST /api/v1/boundary/spectral-radar`, Ed25519 `spectral_radar_snapshot` receipt signing, and Black Amethyst Crowding UI tab in `DarwinImmunePanel.tsx`. Computes exact Jacobi symmetric eigendecomposition, Roy-Vetterli effective rank (`eRank`), Marchenko-Pastur upper bulk edge excursion (`lambda_1 / lambda_+`), cross-family subspace alignment (`C_spec`), RMS Spread Illusion detection, and Unified Rank-per-Dollar leave-one-out pruning.
+- **Shadow L2 Ledger v2 & Ontario CSA/CIRO 91-307 Paper Rails (`#98`)**: Upgraded `PolytopeShadowLogger.ts` to Shadow Ledger v2 math, added `src/cvrf/OntarioMarketAdapter.ts` with Ontario CSA/CIRO 91-307 paper-rail controls and Ontario Rails UI tab inside `DarwinImmunePanel.tsx`, and registered optional `IBKR_CP_GATEWAY_URL` in `schemas/env-schema.json`.
+- **POLYTOPE-ORACLE Live L2 Executable-Depth Shadow Ledger (`#96`)**: Added strictly read-only public CLOB microstructure auditor (`src/cvrf/PolytopeShadowLogger.ts`) plus `GET /api/v1/darwin/shadow-ledger` and `POST /api/v1/darwin/shadow-ledger/scan` with Shadow L2 Ledger UI tab and JSONL export. Normalizes Polymarket bid/ask sorting and quadratic taker fees, derives Kalshi binary-duality asks with centicent fee ceilings, and flags cross-venue wording basis traps (`>= 1500 bps` buffer). Strictly `$0` risked, `0` orders placed.
+- **Silent Collapse Tomography `v3.0` (`#94`, `#95`)**: Added 5-sensor decision-plane verifier (`src/cvrf/SilentCollapseTomography.ts`): `SVDCollapseSensor`, `ConstraintRankAuditor`, `AnchorDriftGuard`, `CompactionLivelockGuard` (`MAST-4`), and `MissionFileGate`, emitting canonical `resource_sink_span` digests with Ed25519 receipts on `/api/v1/darwin/tomography` and canonical alias `/api/v1/boundary/tomography`.
+- **POLYTOPE-ORACLE & DARWIN-THYMUS PreMortem APIs (`#92`)**: Added `GET /api/v1/darwin/polytope` and `POST /api/v1/darwin/premortem` (`src/cvrf/PolytopeOracle.ts`, `src/cvrf/ThymusPreMortem.ts`) with closed-API immune commit log-odds scoring, `k_struct` epitope routing, Metamorphic CEP verifier-fairness checks, and Ed25519 pre-commit seals.
+- **Phase 2B BurstinessRegime & `DarwinImmunePanel` UX (`#88`, `#89`, `#90`)**: Wired causal multiscale HAR-RV volatility and Kim-Jo (`B_n`) shock-burstiness regime switching (`src/cvrf/BurstinessRegime.ts`) over the 9-position Chokepoint Barbell universe, live `/api/v1/darwin/regime` and `/api/v1/darwin/falsify` routes, capital allocator (`$25K-$250K`), dual-metric SVG gauge, glossary tooltips, blotter sleeve filters/sorting, and dry-run rebalance JSON export.
+- **Dead-Salmon BH-FDR Gate & Crowding Quarantine (`#87`)**: Added Benjamini-Hochberg false-discovery gating with permutation decoys, score centering, and pairwise correlation Crowding Quarantine (`R0 = 0`) to `BeliefUpdater` (`src/cvrf/FalsificationGate.ts`).
+
+#### Added: Cryptographic Scope & Post-Quantum Readiness
+
+- **`ML-DSA-65` Reserved Slot & Explicit Scope Flags (`#95`)**: Added `pqcReservedAlg: 'ML-DSA-65'`, `paper_trading_only: true`, `proves_byte_commitment_only: true`, and `scope_and_non_leakage` (`proves_factual_truth: false`, `proves_no_data_exfiltration: false`) to `/api/v1/seal/public-key`, `/api/v1/seal/verify`, `/api/v1/boundary/*`, and `/api/v1/darwin/tomography`.
+
+#### Changed: UI, Documentation, & Repository Hygiene (`v2.0.0`)
+
+- **Public `/boundary` Surface & Dashboard/Landing Overhaul**: Exposed BoundaryCore `v0.5.0` publicly without auth errors, updated `/landing` with live Spectral Radar preview and Ed25519 seal verification, and brought `Help.tsx` to `v2.0.0`.
+- **Repository Root Archive**: Moved 15 historical Phase 1 kickoff, checklist, audit, and planning markdown files into `docs/archive/` with a full index at `docs/archive/MANIFEST.md`.
+- **Version & Documentation Sync**: Bumped `package.json` and `client/package.json` to `2.0.0`, rewrote `README.md`, `ARCHITECTURE.md`, `DESIGN-SYSTEM.md`, and `ROADMAP.md`, and updated `docs/API.md`, `docs/DEVELOPER.md`, `docs/PROTOCOL.md`, and `docs/USER_GUIDE.md` to match `schemas/arch.json` (`136` static / `138` live endpoints, `34` route modules, `157` server TS files, `25` pages, `29` static routes, `123` components, `18` migrations, `Fastify 5.11`, `React 19`, `Vite 7`).
+- **Editorial Hygiene**: Removed em dashes from active documentation and `package.json` description.
+
+---
+
 ## [1.15.0] - 2026-09-06
 
 ### Make-it-work wave — the app was unusable for any new account

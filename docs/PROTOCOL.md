@@ -1,6 +1,8 @@
-# 💎 FRONTIER ALPHA
+# FRONTIER ALPHA (`v2.0.0`)
 
 ## Discovery & Innovation Protocol for AI-Powered Fintech
+
+> **Status Note (December 2026):** This document captures the original Frontier Alpha discovery protocol updated to reflect the shipped `v2.0.0` stack (`Fastify 5.11`, `React 19`, `Vite 7`, `TypeScript 5`, `Supabase PostgreSQL`, `76` factor definitions, CVRF + Dead-Salmon BH-FDR, and Metaventions BoundaryCore `v0.5.0`). For verified codebase counts, see [`ARCHITECTURE.md`](../ARCHITECTURE.md) and [`schemas/arch.json`](../schemas/arch.json). For live endpoints, see [`docs/API.md`](API.md).
 
 ---
 
@@ -20,10 +22,10 @@
 FRONTIER ALPHA is a **Cognitive Factor Intelligence Platform** that brings institutional-grade quantitative analysis to retail investors with one critical innovation: **it explains itself**.
 
 Unlike black-box quant tools or simplistic robo-advisors, Frontier Alpha combines:
-- **80+ research-backed factors** (not just Fama-French 5)
-- **Real-time sentiment analysis** from news, social, and SEC filings
-- **Explainable AI** that tells you *why* it's making recommendations
-- **Earnings Impact Oracle** for factor-adjusted pre-announcement positioning
+- **76 quantitative factor definitions** across 6 canonical categories (beyond Fama-French 5)
+- **CVRF episodic beliefs** gated by Dead-Salmon BH-FDR and Crowding Quarantine (`R0 = 0`)
+- **BoundaryCore `v0.5.0`** spectral contagion radar, Silent Collapse Tomography `v3.0`, and POLYTOPE-ORACLE shadow ledger
+- **Explainable AI** (DeepSeek primary, OpenAI fallback, zero-key template mode) with Ed25519 `ForensicSeal` byte-commitment receipts
 
 **Target Outcome**: 12-15% annual returns with ≤12% max drawdown, while users understand exactly why their portfolio behaves as it does.
 
@@ -174,20 +176,21 @@ Market Data → Factor Engine → Explainer → Human + AI Decision
 
 **Frontend (TypeScript)**
 ```
-React 18 + TypeScript
-├── Zustand (state)
-├── Recharts + D3.js (charts)
-├── Tailwind CSS (styling)
-└── Vite (build)
+React 19 + TypeScript 5.9 + Vite 7
+|-- Zustand 5 (client state)
+|-- TanStack React Query 5 (server cache)
+|-- Recharts 3 + D3 7 (charts and spectral viz)
+`-- Tailwind CSS 4 (Black Amethyst Obsidian & Quartz Light)
 ```
 
 **Backend API (TypeScript)**
 ```
-Node.js 20 + Fastify
-├── Socket.io (WebSocket)
-├── Zod (validation)
-├── Clerk (auth)
-└── PostgreSQL + TimescaleDB
+Node.js 20 + Fastify 5.11
+|-- @fastify/websocket (standalone mode)
+|-- Zod 3 (validation)
+|-- Supabase Auth + PostgreSQL + RLS (18 migrations)
+|-- Market data failover: Polygon -> Alpaca -> keyless Yahoo Finance -> Alpha Vantage
+`-- BoundaryCore v0.5.0 + ForensicSeal (Ed25519, ML-DSA-65 reserved slot)
 ```
 
 **ML Engine (Python)**
@@ -341,55 +344,30 @@ def forecast_earnings_move(
 
 ---
 
-## Roadmap
+## Roadmap (Synced with `v2.0.0`)
 
-### Q1 2026: MVP Launch 🎯
-- [ ] Factor engine with 30 core factors
-- [ ] Basic portfolio optimizer
-- [ ] Cognitive explainer v1
-- [ ] Web dashboard
-- [ ] Alpha Vantage integration
+See [`ROADMAP.md`](../ROADMAP.md) for the active milestone tracker. Completed through `v2.0.0` (December 2026):
+- [x] `76`-factor engine, Monte Carlo optimizer, walk-forward backtest, and Earnings Oracle
+- [x] Options Greeks/IV, tax-loss harvesting, SEC EDGAR alerts, Stripe billing, and SimulatedBroker paper trading
+- [x] Keyless Yahoo Finance failover and honest feed status reporting
+- [x] CVRF episodic learning, Dead-Salmon BH-FDR + Crowding Quarantine (`R0 = 0`), and Phase 2B `BurstinessRegime`
+- [x] Metaventions BoundaryCore `v0.5.0` Spectral Contagion Radar, Silent Collapse Tomography `v3.0`, POLYTOPE-ORACLE L2 shadow ledger, DARWIN-THYMUS PreMortem, and Ed25519 `ForensicSeal` (`ML-DSA-65` reserved slot)
 
-### Q2 2026: Scale
-- [ ] 80+ factor library
-- [ ] Earnings Oracle
-- [ ] Real-time Polygon.io integration
-- [ ] Mobile app (React Native)
-- [ ] Premium subscription
-
-### Q3 2026: Intelligence
-- [ ] Deep learning factor timing
-- [ ] Advanced sentiment (earnings calls)
-- [ ] Risk alert system
-- [ ] API for developers
-
-### Q4 2026: Platform
-- [ ] Multi-currency support
-- [ ] Tax-loss harvesting
-- [ ] Social features (share portfolios)
-- [ ] Institutional tier
+Next horizons: Update 3 `APEX` external-oracle paired receipts, `ML-DSA-65` dual-signature activation, and multi-broker paper-to-live adapter contracts.
 
 ---
 
 ## Quick Start
 
 ```bash
-# Clone the repo
-git clone https://github.com/metaventions/frontier-alpha.git
+git clone https://github.com/Dicoangelo/frontier-alpha.git
 cd frontier-alpha
-
-# Install dependencies
-npm install
-
-# Set environment variables
-export POLYGON_API_KEY=your_key
-export ALPHA_VANTAGE_API_KEY=your_key
-
-# Start the server
-npm run dev
-
-# Visit http://localhost:3000
+npm install && npm run client:install
+cp .env.example .env
+npm run dev:all
 ```
+
+Live production URL: `https://frontier-alpha.metaventionsai.com` (public radar at `/boundary`).
 
 ### Example API Call
 

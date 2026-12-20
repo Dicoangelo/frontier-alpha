@@ -1,7 +1,7 @@
 {
-  "generatedAt": "2026-12-20T03:46:55.320Z",
-  "headSha": "67e46d620757b2ab53694cc8e1adcab0957735eb",
-  "version": "1.15.0",
+  "generatedAt": "2026-12-20T04:06:28.250Z",
+  "headSha": "4e46660fa4c8987fb8819ef589348a3e45a624ff",
+  "version": "2.0.0",
   "server": {
     "tsFiles": 157,
     "tsNonTestFiles": 149,
@@ -14,11 +14,11 @@
   },
   "client": {
     "pages": 25,
-    "components": 121,
+    "components": 123,
     "stores": 6,
     "hooks": 17,
     "apiModules": 10,
-    "appRoutes": 27
+    "appRoutes": 29
   },
   "integrations": [
     "alpaca",
@@ -229,6 +229,7 @@
     "/backtest",
     "/billing/canceled",
     "/billing/success",
+    "/boundary",
     "/cvrf",
     "/dashboard",
     "/earnings",
@@ -243,6 +244,7 @@
     "/portfolio",
     "/pricing",
     "/privacy",
+    "/radar",
     "/reset-password",
     "/settings",
     "/shared/:token",

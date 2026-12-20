@@ -227,6 +227,26 @@ function AppRoutes() {
         }
       />
       <Route
+        path="/boundary"
+        element={
+          <Layout>
+            <ErrorBoundary>
+              <CVRF />
+            </ErrorBoundary>
+          </Layout>
+        }
+      />
+      <Route
+        path="/radar"
+        element={
+          <Layout>
+            <ErrorBoundary>
+              <CVRF />
+            </ErrorBoundary>
+          </Layout>
+        }
+      />
+      <Route
         path="/cvrf"
         element={
           <ProtectedRoute>
@@ -316,7 +336,7 @@ function AppRoutes() {
           <Pricing />
         }
       />
-      {/* Stripe checkout return flow — user is authenticated post-checkout */}
+      {/* Stripe checkout return flow: user is authenticated post-checkout */}
       <Route
         path="/billing/success"
         element={

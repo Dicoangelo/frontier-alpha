@@ -2750,8 +2750,9 @@ export function DarwinImmunePanel() {
 
   return (
     <section
+      id="darwin-immune-control"
       aria-label="BoundaryCore Crowding Gate Command Panel"
-      className="relative overflow-hidden rounded-xl border p-5 space-y-5 text-gray-100"
+      className="relative overflow-hidden rounded-xl border p-5 space-y-5 text-gray-100 scroll-mt-24"
       style={{
         background:
           'radial-gradient(ellipse 70% 50% at 15% 0%, rgba(168, 85, 247, 0.14) 0%, transparent 65%), radial-gradient(ellipse 60% 45% at 90% 10%, rgba(56, 189, 248, 0.1) 0%, transparent 60%), linear-gradient(180deg, rgba(16, 17, 27, 0.94) 0%, rgba(5, 5, 8, 0.98) 100%)',
@@ -4954,8 +4955,9 @@ export function DarwinImmunePanel() {
 
       {/* Compact Live PreMortem & Polytope Seal Status Strip */}
       <div
+        id="polytope-oracle"
         data-testid="premortem-polytope-seal-strip"
-        className="rounded-xl p-4 border space-y-3"
+        className="rounded-xl p-4 border space-y-3 scroll-mt-24"
         style={{
           background:
             'linear-gradient(135deg, rgba(56, 189, 248, 0.08) 0%, rgba(16, 17, 27, 0.88) 55%, rgba(168, 85, 247, 0.1) 100%)',
@@ -5132,8 +5134,9 @@ export function DarwinImmunePanel() {
 
       {/* Darwin-Immune v3.0 Silent Collapse Tomography Panel */}
       <div
+        id="silent-collapse-tomography"
         data-testid="silent-collapse-tomography-panel"
-        className="rounded-xl p-4 border space-y-3.5"
+        className="rounded-xl p-4 border space-y-3.5 scroll-mt-24"
         style={{
           background:
             'linear-gradient(135deg, rgba(168, 85, 247, 0.12) 0%, rgba(16, 17, 27, 0.9) 55%, rgba(56, 189, 248, 0.09) 100%)',
@@ -5432,8 +5435,9 @@ export function DarwinImmunePanel() {
 
       {/* BoundaryCore Spectral Contagion & Factor Crowding Radar Card */}
       <div
+        id="spectral-radar"
         data-testid="spectral-radar-panel"
-        className="rounded-xl p-4 border space-y-3.5"
+        className="rounded-xl p-4 border space-y-3.5 scroll-mt-24"
         style={{
           background:
             'linear-gradient(135deg, rgba(56, 189, 248, 0.09) 0%, rgba(16, 17, 27, 0.92) 52%, rgba(168, 85, 247, 0.14) 100%)',

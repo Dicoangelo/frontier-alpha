@@ -100,7 +100,7 @@ export function Layout({ children }: LayoutProps) {
       {/* Main Content */}
       <main
         id="main-content"
-        className="flex-1 p-4 sm:p-6 lg:p-8 lg:ml-64 mt-16 pb-20 lg:pb-8"
+        className="flex-1 p-4 sm:p-6 lg:p-8 lg:ml-64 mt-16 pb-24 lg:pb-20"
         role="main"
         tabIndex={-1}
       >
@@ -112,8 +112,10 @@ export function Layout({ children }: LayoutProps) {
       {/* Mobile Bottom Navigation */}
       <MobileNav />
 
-      {/* Floating Help Button (mobile) */}
-      <FloatingHelpButton onClick={() => openHelp()} />
+      {/* Floating Help Button (mobile only so it never overlaps desktop tables) */}
+      <div className="lg:hidden">
+        <FloatingHelpButton onClick={() => openHelp()} />
+      </div>
 
       {/* Help Panel */}
       <HelpPanel isOpen={helpOpen} onClose={closeHelp} initialTopic={initialTopic} />

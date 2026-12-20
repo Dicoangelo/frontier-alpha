@@ -1,5 +1,5 @@
 /**
- * ForensicSeal (IDEA-FF-4) — signed, independently verifiable receipts.
+ * ForensicSeal (IDEA-FF-4): signed, independently verifiable receipts.
  *
  * "Backtested CAGR 18.3%" is a worthless claim without a credential. A seal
  * is an Ed25519-signed receipt proving WHEN a result was produced and WHAT
@@ -48,7 +48,7 @@ export interface SealedReceipt {
   /** SHA-256 of the canonicalized subject. */
   subjectHash: string;
   algorithm: 'Ed25519';
-  /** Base64 SPKI DER public key — verification needs nothing else. */
+  /** Base64 SPKI DER public key: verification needs nothing else. */
   publicKey: string;
   /** Base64 Ed25519 signature over `sealId|subjectType|issuedAt|subjectHash`. */
   signature: string;
@@ -90,7 +90,7 @@ export class ForensicSeal {
       this.privateKey = privateKey;
       this.keyMode = 'ephemeral';
       logger.info(
-        'SEAL_PRIVATE_KEY not set — using an ephemeral seal key for this process lifetime',
+        'SEAL_PRIVATE_KEY not set: using an ephemeral seal key for this process lifetime',
       );
     }
     this.publicKeyB64 = createPublicKey(this.privateKey)
@@ -129,7 +129,7 @@ export class ForensicSeal {
   /**
    * Verify a receipt. Stateless: checks the signature against the receipt's
    * embedded public key. When `subject` is provided, also recomputes the
-   * subject hash — proving the receipt covers THESE numbers, not just any.
+   * subject hash: proving the receipt covers THESE numbers, not just any.
    */
   verify(receipt: SealedReceipt, subject?: unknown): SealVerification {
     const reasons: string[] = [];

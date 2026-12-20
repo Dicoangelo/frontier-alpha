@@ -7,11 +7,11 @@ import {
 } from 'react';
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Inline hooks (self-contained — no new dependencies)
+// Inline hooks (self-contained, no new dependencies)
 // ─────────────────────────────────────────────────────────────────────────────
 
 /**
- * useInView — fires once when the element enters the viewport.
+ * useInView: fires once when the element enters the viewport.
  * Used to gate scroll-revealed reveals and keep visual demos quiet until seen.
  */
 function useInView<T extends Element>(
@@ -45,7 +45,7 @@ function useInView<T extends Element>(
 }
 
 /**
- * usePrefersReducedMotion — listens to OS-level reduced-motion preference.
+ * usePrefersReducedMotion: listens to OS-level reduced-motion preference.
  */
 function usePrefersReducedMotion(): boolean {
   const [reduced, setReduced] = useState(false);
@@ -61,7 +61,7 @@ function usePrefersReducedMotion(): boolean {
 }
 
 /**
- * useIsTouch — detects touch-primary devices so we play demos automatically
+ * useIsTouch: detects touch-primary devices so we play demos automatically
  * (no hover affordance available).
  */
 function useIsTouch(): boolean {
@@ -122,7 +122,7 @@ export function HowItWorks({ onCTAClick }: HowItWorksProps): React.JSX.Element {
       aria-labelledby={headingId}
       className="relative isolate overflow-hidden py-10 sm:py-12 lg:py-14 px-4 sm:px-6"
     >
-      {/* Inline scoped keyframes — defined here so this component is self-contained */}
+      {/* Inline scoped keyframes defined here so this component is self-contained */}
       <style>{`
         @keyframes ho-float {
           0%, 100% { transform: translate3d(0, 0, 0) scale(1); opacity: 0.55; }
@@ -183,14 +183,13 @@ export function HowItWorks({ onCTAClick }: HowItWorksProps): React.JSX.Element {
             <span className="text-gradient-halo">your edge</span>
           </h2>
           <p className="mt-4 max-w-2xl text-base sm:text-lg text-[var(--color-text-secondary)]">
-            Paste a portfolio. Watch the cognitive factor model decompose every
-            holding into 76 factors and ship the reasoning trail with the read.
+            Paste a portfolio. Score 76+ quantitative factors, audit crowding with Dead-Salmon BH-FDR and BoundaryCore v0.5.0, and ship every read with an Ed25519 ForensicSeal.
           </p>
         </header>
 
         {/* ── Step cards row ─────────────────────────────────────────── */}
         <div className="relative mt-8 sm:mt-10">
-          {/* Connecting line — visible on lg+, runs through the cards' midline */}
+          {/* Connecting line (visible on lg+, runs through the cards' midline) */}
           <ConnectingLine visible={sectionInView} />
 
           <ol
@@ -203,7 +202,7 @@ export function HowItWorks({ onCTAClick }: HowItWorksProps): React.JSX.Element {
               index={0}
               kicker="01 · INGEST"
               title="Paste your portfolio"
-              body="Up to 20 symbols. We pull live (delayed) quotes, fundamentals, and news."
+              body="Up to 20 symbols with live (delayed) quotes, fundamentals, news, and keyless Yahoo Finance failover."
               accent="var(--color-accent)"
               sectionInView={sectionInView}
               reducedMotion={reducedMotion}
@@ -214,9 +213,9 @@ export function HowItWorks({ onCTAClick }: HowItWorksProps): React.JSX.Element {
             />
             <StepCard
               index={1}
-              kicker="02 · DECOMPOSE"
-              title="76 factors per holding"
-              body="Momentum, quality, value, macro, sentiment — every position scored across 12 factor groups."
+              kicker="02 · DECOMPOSE & AUDIT"
+              title="76+ factors, R0 = 0 gate"
+              body="Score across 12 factor groups, reject decoys via Dead-Salmon BH-FDR, and track contagion in BoundaryCore v0.5.0."
               accent="var(--chart-primary)"
               sectionInView={sectionInView}
               reducedMotion={reducedMotion}
@@ -227,9 +226,9 @@ export function HowItWorks({ onCTAClick }: HowItWorksProps): React.JSX.Element {
             />
             <StepCard
               index={2}
-              kicker="03 · EXPLAIN"
-              title="Why, not just what"
-              body="Every recommendation ships with the cognitive trail that produced it — citations, regime, conviction."
+              kicker="03 · EXPLAIN & SEAL"
+              title="Why, sealed with Ed25519"
+              body="Every recommendation ships with its CVRF belief trail, POLYTOPE-ORACLE L2 shadow check, and Ed25519 ForensicSeal (paperTradingOnly: true)."
               accent="var(--color-accent-secondary)"
               sectionInView={sectionInView}
               reducedMotion={reducedMotion}
@@ -373,7 +372,7 @@ function StepCard({
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Step 01 visual — Mock terminal cascading tickers
+// Step 01 visual: Mock terminal cascading tickers
 // ─────────────────────────────────────────────────────────────────────────────
 
 function IngestVisual({
@@ -460,7 +459,7 @@ function IngestVisual({
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Step 02 visual — 4×3 factor grid with cycling highlight + tooltip on hover
+// Step 02 visual: 4x3 factor grid with cycling highlight + tooltip on hover
 // ─────────────────────────────────────────────────────────────────────────────
 
 function DecomposeVisual({
@@ -509,7 +508,7 @@ function DecomposeVisual({
               </span>
             </>
           ) : (
-            <span className="text-theme-muted">—</span>
+            <span className="text-theme-muted">--</span>
           )}
         </span>
       </div>
@@ -567,7 +566,7 @@ function DecomposeVisual({
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Step 03 visual — BECAUSE caption that cycles
+// Step 03 visual: BECAUSE caption that cycles
 // ─────────────────────────────────────────────────────────────────────────────
 
 function ExplainVisual({
@@ -629,7 +628,7 @@ function ExplainVisual({
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Connecting line between cards (lg+ only) — gradient with three boundary dots
+// Connecting line between cards (lg+ only): gradient with three boundary dots
 // ─────────────────────────────────────────────────────────────────────────────
 
 function ConnectingLine({ visible }: { visible: boolean }): React.JSX.Element {

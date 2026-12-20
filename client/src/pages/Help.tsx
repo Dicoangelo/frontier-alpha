@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import {
@@ -18,6 +18,12 @@ import {
   ExternalLink,
   HelpCircle,
   Keyboard,
+  Radar,
+  Activity,
+  Layers,
+  KeyRound,
+  FlaskConical,
+  Database,
 } from 'lucide-react';
 import {
   helpSections,
@@ -42,6 +48,98 @@ const sectionIcons: Record<string, typeof Rocket> = {
 
 const kickerClass =
   'text-[10px] mono tracking-[0.3em] uppercase text-theme-muted';
+
+interface V2DocModule {
+  id: string;
+  title: string;
+  kicker: string;
+  endpoint: string;
+  summary: string;
+  details: string[];
+  icon: typeof Radar;
+}
+
+const V2_DOC_MODULES: ReadonlyArray<V2DocModule> = [
+  {
+    id: 'boundarycore-spectral-radar',
+    title: 'BoundaryCore v0.5.0 Spectral Contagion Radar',
+    kicker: 'PUBLIC · SPECTRAL TELEMETRY',
+    endpoint: 'GET / POST /api/v1/boundary/spectral-radar',
+    summary:
+      'Monitors cross-family factor eigenvalues against the Marchenko-Pastur upper bulk edge (lambda_+) to spot crowding before scalar volatility moves.',
+    details: [
+      'Reports Roy-Vetterli eRank, subspace alignment C_spec, and mpExcursionRatio (lambda_1 / lambda_+).',
+      'Detects RMS Spread Illusion when scalar volatility stays near baseline while correlation spikes.',
+      'Computes leave-one-out Rank-per-Dollar marginal contributions to highlight redundant prune candidates.',
+    ],
+    icon: Radar,
+  },
+  {
+    id: 'silent-collapse-tomography',
+    title: 'Silent Collapse Tomography v3.0',
+    kicker: 'PUBLIC · 5-GUARD PLANE',
+    endpoint: 'GET / POST /api/v1/darwin/tomography',
+    summary:
+      'Runs five structural guard planes across rank collapse, constraint redundancy, anchor drift, MAST-4 compaction livelocks, and notional mission bounds.',
+    details: [
+      'Presets cover healthy_regime, silent_rank_collapse, livelock_mast4, and mission_breach.',
+      'Emits a deterministic resource_sink_span plus SHA-256 digest and Ed25519 receipt.',
+    ],
+    icon: Activity,
+  },
+  {
+    id: 'polytope-oracle-shadow-ledger',
+    title: 'POLYTOPE-ORACLE L2 Shadow Ledger',
+    kicker: 'DRY RUN · $0 RISKED',
+    endpoint: 'GET /api/v1/darwin/shadow-ledger · POST /scan',
+    summary:
+      'Scans Polymarket CLOB and Kalshi v2 order books using Bregman KL projection, exact taker fees, and cross-venue resolution wording risk.',
+    details: [
+      'Classifies every opportunity as NET_EDGE_EXECUTABLE, FEE_EATEN_ILLUSION, THIN_DEPTH, BASIS_RISK_TRAP, or NO_ARB_COHERENT.',
+      'Applies arXiv:2508.03474 basis-risk wording buffers (>=1500 bps) with dryRun: true, ordersPlaced: 0, capitalRiskedUsd: 0.',
+    ],
+    icon: Layers,
+  },
+  {
+    id: 'ed25519-forensicseal',
+    title: 'Ed25519 ForensicSeal & ML-DSA-65 Readiness',
+    kicker: 'CRYPTOGRAPHIC RECEIPTS',
+    endpoint: 'GET /api/v1/seal/public-key · POST /api/v1/seal/verify',
+    summary:
+      'Issues stateless SPKI DER Ed25519 signatures over canonical SHA-256 subject hashes so third parties can verify payloads without trusting our database.',
+    details: [
+      'Verification returns valid, signedByThisServer, paperTradingOnly: true, provesByteCommitmentOnly: true, and pqcReservedAlg: ML-DSA-65.',
+      'Uses persistent SEAL_PRIVATE_KEY when configured or generates an ephemeral keypair per server lifetime.',
+    ],
+    icon: KeyRound,
+  },
+  {
+    id: 'cvrf-dead-salmon-fdr',
+    title: 'CVRF Dead-Salmon BH-FDR & Crowding Quarantine',
+    kicker: 'STATISTICAL FALSIFICATION',
+    endpoint: 'POST /api/v1/darwin/falsify',
+    summary:
+      'Protects belief updates from spurious noise and duplicate clones using Benjamini-Hochberg FDR step-up control plus epidemiological crowding quarantine.',
+    details: [
+      'Includes a zero-signal Dead-Salmon decoy at alpha = 0.05 with deterministic sign-flip permutations.',
+      'Quarantines correlated clone pairs above the cap until residual crowding R0 drops to 0.00.',
+    ],
+    icon: FlaskConical,
+  },
+  {
+    id: 'keyless-yahoo-failover',
+    title: 'Keyless Yahoo Finance Failover',
+    kicker: 'DATA RESILIENCE',
+    endpoint: 'GET /api/v1/darwin/regime · quotes & factors',
+    summary:
+      'Automatically fails over to keyless Yahoo Finance market series when primary Polygon.io or Alpha Vantage API keys are absent or rate-limited.',
+    details: [
+      'Keeps factor scoring, HAR-RV volatility scaling, and Kim-Jo B_n burstiness checks running without paid key lock-in.',
+      'Reports the active data source clearly in response metadata for reproducible audits.',
+    ],
+    icon: Database,
+  },
+];
 
 export function Help() {
   const location = useLocation();
@@ -74,9 +172,20 @@ export function Help() {
     }
   }, [location.hash]);
 
-  // Search results
+  // Search results (includes v2.0.0 documentation modules)
+  const normalizedQuery = searchQuery.trim().toLowerCase();
   const searchResults = searchQuery ? searchHelp(searchQuery) : { topics: [], faqs: [] };
-  const hasSearchResults = searchResults.topics.length > 0 || searchResults.faqs.length > 0;
+  const matchingV2Modules = normalizedQuery
+    ? V2_DOC_MODULES.filter(
+        (m) =>
+          m.title.toLowerCase().includes(normalizedQuery) ||
+          m.summary.toLowerCase().includes(normalizedQuery) ||
+          m.endpoint.toLowerCase().includes(normalizedQuery) ||
+          m.details.some((d) => d.toLowerCase().includes(normalizedQuery))
+      )
+    : [];
+  const hasSearchResults =
+    searchResults.topics.length > 0 || searchResults.faqs.length > 0 || matchingV2Modules.length > 0;
 
   const toggleSection = (sectionId: string) => {
     setExpandedSections((prev) => {
@@ -149,18 +258,45 @@ export function Help() {
 
   return (
     <div className="max-w-5xl mx-auto">
-      {/* Page header — family pattern */}
+      {/* Page header (family pattern) */}
       <header
         className="mb-8 animate-fade-in-up"
         style={{ animationDelay: '0ms', animationFillMode: 'both' }}
       >
-        <p className={kickerClass}>HELP · Documentation</p>
+        <p className={kickerClass}>HELP · v2.0.0 Documentation Hub</p>
         <h1 className="text-3xl lg:text-4xl font-bold text-gradient-brand mt-2">
           Help Center
         </h1>
         <p className="text-theme-secondary mt-2 leading-relaxed max-w-2xl">
-          Learn how to use Frontier Alpha to analyze your portfolio and make better investment decisions.
+          Documentation for Frontier Alpha v2.0.0: 76+ quantitative factors, BoundaryCore v0.5.0 Spectral Radar, Silent Collapse Tomography v3.0, POLYTOPE-ORACLE L2, CVRF Dead-Salmon BH-FDR, Ed25519 ForensicSeal, and keyless Yahoo Finance failover.
         </p>
+        <div className="mt-4 flex flex-wrap gap-2">
+          <Link
+            to="/boundary"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-sky-400/40 bg-sky-500/10 text-sky-300 hover:bg-sky-500/20 mono text-[10px] uppercase tracking-[0.14em] transition-colors"
+          >
+            <Radar className="w-3 h-3" aria-hidden="true" />
+            <span>Open Spectral Radar</span>
+          </Link>
+          <a
+            href="https://hq.metaventionsai.com/audit"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-purple-400/40 bg-purple-500/10 text-purple-200 hover:bg-purple-500/20 mono text-[10px] uppercase tracking-[0.14em] transition-colors"
+          >
+            <span>Zero-Upload Auditor</span>
+            <ExternalLink className="w-3 h-3" aria-hidden="true" />
+          </a>
+          <a
+            href="https://horizon.metaventionsai.com/"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-white/15 bg-white/5 text-theme-secondary hover:text-theme mono text-[10px] uppercase tracking-[0.14em] transition-colors"
+          >
+            <span>Horizon</span>
+            <ExternalLink className="w-3 h-3" aria-hidden="true" />
+          </a>
+        </div>
       </header>
 
       {/* Search */}
@@ -190,6 +326,25 @@ export function Help() {
               <h2 className="text-lg font-bold text-theme mt-1 mb-5">
                 Results for "{searchQuery}"
               </h2>
+
+              {matchingV2Modules.length > 0 && (
+                <div className="mb-6">
+                  <h3 className={`${kickerClass} mb-3`}>
+                    v2.0.0 Platform Modules ({matchingV2Modules.length})
+                  </h3>
+                  <div className="space-y-2">
+                    {matchingV2Modules.map((mod) => (
+                      <div key={mod.id} className="glass-slab rounded-2xl p-4">
+                        <p className="mono text-[10px] uppercase tracking-[0.18em] text-[var(--color-accent-secondary-text)]">
+                          {mod.kicker} · {mod.endpoint}
+                        </p>
+                        <p className="font-semibold text-theme mt-1">{mod.title}</p>
+                        <p className="text-sm text-theme-secondary leading-relaxed mt-1">{mod.summary}</p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               {searchResults.topics.length > 0 && (
                 <div className="mb-6">
@@ -334,6 +489,68 @@ export function Help() {
               }}
             />
           </div>
+
+          {/* v2.0.0 Platform & BoundaryCore Documentation Hub */}
+          <section
+            id="v2-platform-docs"
+            aria-labelledby="v2-docs-heading"
+            className="mb-10 animate-fade-in-up"
+            style={{ animationDelay: '120ms', animationFillMode: 'both' }}
+          >
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 mb-4">
+              <div>
+                <p className={kickerClass}>RELEASE v2.0.0 · ARCHITECTURE</p>
+                <h2 id="v2-docs-heading" className="text-xl font-bold text-theme mt-1">
+                  BoundaryCore, Tomography, Shadow Ledger &amp; Seals
+                </h2>
+              </div>
+              <span className="mono text-[10px] uppercase tracking-[0.18em] px-2.5 py-1 rounded-full border border-amber-400/35 bg-amber-500/10 text-amber-300 self-start sm:self-auto">
+                paperTradingOnly: true
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {V2_DOC_MODULES.map((mod) => {
+                const Icon = mod.icon;
+                return (
+                  <article
+                    key={mod.id}
+                    id={mod.id}
+                    data-testid={`help-v2-${mod.id}`}
+                    className="glass-slab rounded-2xl p-5 border border-theme flex flex-col gap-3"
+                  >
+                    <div className="flex items-start gap-3">
+                      <div
+                        className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
+                        style={{ backgroundColor: 'color-mix(in srgb, var(--color-accent) 12%, transparent)' }}
+                      >
+                        <Icon className="w-5 h-5 text-[var(--color-accent-text)]" aria-hidden="true" />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="mono text-[9px] uppercase tracking-[0.2em] text-[var(--color-accent-secondary-text)]">
+                          {mod.kicker}
+                        </p>
+                        <h3 className="font-semibold text-theme text-base leading-snug mt-0.5">
+                          {mod.title}
+                        </h3>
+                        <p className="mono text-[10px] text-theme-muted mt-1 break-all">
+                          {mod.endpoint}
+                        </p>
+                      </div>
+                    </div>
+                    <p className="text-sm text-theme-secondary leading-relaxed">{mod.summary}</p>
+                    <ul className="space-y-1.5 text-xs text-theme-secondary list-disc list-inside">
+                      {mod.details.map((line) => (
+                        <li key={line} className="leading-relaxed">
+                          {line}
+                        </li>
+                      ))}
+                    </ul>
+                  </article>
+                );
+              })}
+            </div>
+          </section>
 
           {/* Help Sections */}
           <div

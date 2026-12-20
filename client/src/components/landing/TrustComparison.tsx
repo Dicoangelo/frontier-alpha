@@ -85,7 +85,7 @@ function useCountUp(
 
     let raf = 0;
     const start = performance.now();
-    // ease-out cubic — matches sovereign motion language
+    // ease-out cubic matches sovereign motion language
     const ease = (t: number) => 1 - Math.pow(1 - t, 3);
 
     const tick = (now: number) => {
@@ -120,30 +120,28 @@ interface MetricPillar {
 const METRIC_PILLARS: MetricPillar[] = [
   {
     kicker: 'Factors',
-    target: 80,
+    target: 76,
     suffix: '+',
-    description: 'Across 12 factor groups',
+    description: 'Across 12 quantitative factor groups',
     tone: 'brand',
   },
   {
     kicker: 'Data Points',
     target: 140,
     suffix: 'K+',
-    description: 'Live ingestion · 7 sources',
+    description: 'Live ingestion with Yahoo Finance failover',
     tone: 'halo',
   },
   {
-    kicker: 'Inference',
-    target: 2,
-    prefix: '<',
-    suffix: 's',
-    description: 'GPT-4o + cached factor cores',
+    kicker: 'Crowding R0',
+    target: 0,
+    description: 'Post-quarantine residual after BH-FDR gate',
     tone: 'theme',
   },
   {
     kicker: 'Episodic Beliefs',
     target: 76,
-    description: 'CVRF self-improving cycle',
+    description: 'CVRF self-improving belief cycle',
     tone: 'gold',
   },
 ];
@@ -152,44 +150,46 @@ const TRADITIONAL_POINTS = [
   'Quarterly factor refits',
   'Black-box recommendations',
   'Single-regime assumption',
-  'No belief evolution',
-  'Manual interpretation required',
+  'No decoy falsification or crowding cap',
+  'Scalar volatility hides rank collapse',
+  'Unverified outputs without cryptographic seals',
 ];
 
 const FRONTIER_POINTS = [
-  'Real-time factor updates per tick',
-  'Every output ships with citations',
-  'Multi-regime detection + adaptation',
-  'Episodic belief learning (CVRF)',
-  'Plain-English "because…" trails',
+  '76+ quantitative factors scored per cycle',
+  'CVRF self-improving beliefs with decay tracking',
+  'Dead-Salmon BH-FDR + Crowding Quarantine (R0 = 0)',
+  'BoundaryCore v0.5.0 spectral contagion radar',
+  'POLYTOPE-ORACLE L2 shadow ledger (dry-run only)',
+  'Ed25519 ForensicSeal receipts (paperTradingOnly: true)',
 ];
 
 const DATA_SOURCES_PRIMARY = [
   'POLYGON.IO',
+  'YAHOO FINANCE',
   'ALPHA VANTAGE',
-  'OPENAI GPT-4o',
-  'SUPABASE',
+  'BOUNDARYCORE v0.5.0',
+  'POLYTOPE-ORACLE L2',
+  'FORENSICSEAL Ed25519',
   'SEC EDGAR',
   'OPTIONS CHAINS',
-  'POLYGON WEBSOCKET',
-  'ALPACA',
-  'STRIPE',
+  'ALPACA PAPER',
   'CVRF KERNEL',
   'EARNINGS ORACLE',
   'FACTOR ENGINE',
 ];
 
 const DATA_SOURCES_SECONDARY = [
-  'WEB PUSH (VAPID)',
-  'SSE STREAM',
+  'DEAD-SALMON BH-FDR',
+  'CROWDING R0 = 0',
+  'ML-DSA-65 READY',
+  'MARCHENKO-PASTUR',
+  'SILENT COLLAPSE v3.0',
   'REGIME DETECTOR',
-  'NEURAL FACTOR MODEL',
   'BACKTEST ENGINE',
-  'RISK ALERT SYSTEM',
   'PORTFOLIO OPTIMIZER',
   'MONTE CARLO',
   'SHARPE / SORTINO',
-  'DRAWDOWN MONITOR',
   'BELIEF UPDATER',
   'EPISODE STORE',
 ];
@@ -214,7 +214,7 @@ export function TrustComparison({ className = '' }: TrustComparisonProps) {
       aria-labelledby="why-frontier-alpha-heading"
       className={`relative isolate overflow-hidden py-10 sm:py-12 lg:py-14 px-4 sm:px-6 ${className}`}
     >
-      {/* Inlined marquee keyframes — frontier-alpha index.css does not declare these */}
+      {/* Inlined marquee keyframes: frontier-alpha index.css does not declare these */}
       <style>{`
         @keyframes fa-loop-scroll-rtl {
           0%   { transform: translate3d(0, 0, 0); }
@@ -300,7 +300,7 @@ export function TrustComparison({ className = '' }: TrustComparisonProps) {
           <span className="text-theme">not just compute</span>
         </h2>
         <p className="mt-4 text-base sm:text-lg text-theme-secondary max-w-2xl mx-auto">
-          Five differentiators that compound across every cycle.
+          Six v2.0.0 guarantees across factor rigor, spectral defense, and cryptographic sealing.
         </p>
       </div>
 
@@ -349,7 +349,7 @@ export function TrustComparison({ className = '' }: TrustComparisonProps) {
             </ul>
           </article>
 
-          {/* VS divider — lg+ only */}
+          {/* VS divider (lg+ only) */}
           <div
             aria-hidden="true"
             className="hidden lg:flex absolute inset-y-6 left-1/2 -translate-x-1/2 flex-col items-center pointer-events-none"
@@ -418,11 +418,11 @@ export function TrustComparison({ className = '' }: TrustComparisonProps) {
             }}
             aria-hidden="true"
           />
-          <span className="text-gradient-gold">Institutional-Grade</span>
+          <span className="text-gradient-gold">Paper Trading Only</span>
           <span className="text-theme-muted">·</span>
-          <span className="text-gradient-gold">Cognitive Factor Models</span>
+          <span className="text-gradient-gold">Ed25519 ForensicSeal</span>
           <span className="text-theme-muted">·</span>
-          <span className="text-gradient-gold">Built by Metaventions AI</span>
+          <span className="text-gradient-gold">Metaventions AI</span>
         </span>
       </div>
     </section>
@@ -485,7 +485,7 @@ function MarqueeRow({
   items: readonly string[];
   muted?: boolean;
 }) {
-  // Duplicate the list so the -50% translate keeps the strip seamless.
+  // Duplicate the list so the -50% translate keeps the strip continuous.
   const sequence = [...items, ...items];
   const trackClass =
     direction === 'rtl' ? 'fa-marquee-track fa-marquee-track--rtl' : 'fa-marquee-track fa-marquee-track--ltr';

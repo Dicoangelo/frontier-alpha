@@ -52,7 +52,7 @@ function buildReading(symbol: string): SymbolReading {
   );
   const top = [...factors].sort((a, b) => b.score - a.score)[0];
   const regime = REGIMES[seed % REGIMES.length];
-  // `seed` is unsigned 32-bit, but `>>` is *signed* — any seed >= 2^31
+  // `seed` is unsigned 32-bit, but `>>` is *signed*: any seed >= 2^31
   // produces a negative shifted value, and `negative % 5` in JS returns a
   // negative index, which makes `BECAUSE_TEMPLATES[idx]` return undefined
   // and the next call crash with "y[p] is not a function". Use `>>>` to
@@ -262,8 +262,8 @@ export function DemoPreview({ symbols, onSignup, onSignin, onClear }: DemoPrevie
               </button>
             </div>
 
-            <p className="mt-4 mono text-[9px] tracking-[0.3em] uppercase text-[var(--color-text-muted)]">
-              Demo · Cached factor scoring. Live mode adds: streaming (delayed) quotes · CVRF beliefs · regime detection · alerts.
+            <p className="mt-4 mono text-[9px] tracking-[0.26em] uppercase text-[var(--color-text-muted)]">
+              Demo · 76+ quantitative factors · CVRF beliefs · BoundaryCore v0.5.0 · Dead-Salmon BH-FDR (R0 = 0) · POLYTOPE-ORACLE L2 · Ed25519 ForensicSeal (paperTradingOnly: true).
             </p>
           </div>
         </div>

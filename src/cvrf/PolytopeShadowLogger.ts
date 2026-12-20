@@ -1,15 +1,23 @@
 /**
- * FRONTIER ALPHA - POLYTOPE-ORACLE Live L2 Executable-Depth Shadow Ledger
+ * FRONTIER ALPHA - POLYTOPE-ORACLE Live L2 Executable-Depth Shadow Ledger v2
  *
  * Strictly read-only public CLOB microstructure auditor ($0 risked, 0 orders placed)
  * with persistent Ed25519 pre-commit seals.
  *
- * Live venue invariants verified against public endpoints:
+ * Live venue invariants verified against public endpoints and Dec 2026 research:
  * - Polymarket /book returns bids ASCENDING and asks DESCENDING; this module
  *   explicitly sorts bids DESC and asks ASC before walking any ladder.
  * - Polymarket /fee-rate returns { base_fee: 1000 } as a binary enabled flag,
- *   NOT a 10% rate (base_fee / 10000). Exact taker fee uses quadratic formula:
- *   Fee = shares * rate * p * (1 - p) rounded to 5 decimals (0 when base_fee === 0).
+ *   NOT a 10% rate (base_fee / 10000). Official docs claim C * r * p * (1 - p),
+ *   whereas live CalculatorHelper.sol (Polymarket/py-clob-client#326) charges
+ *   (feeRateBps * min(p, 1 - p) * tokens) / (p * BPS_DIVISOR) in shares for BUY
+ *   fills (USD value = C * r * min(p, 1 - p), equal to C * r * (1 - p) for p >= 0.50).
+ *   This v2 engine exposes both fees and uses the conservative higher fee.
+ * - Augmented NegRisk events skip unnamed placeholder outcomes ("Other", "Field",
+ *   "Unnamed", empty) and evaluate NO -> YES + collateral asymmetry (arXiv:2608.00666).
+ * - Exact binary lottery Kelly f* = max(0, (q*g - (1-q)*L) / (g*L)), q_BE = L / (g + L),
+ *   operational cap (5% <=90d, 2% >90d), and 60%-utilization lockup turnover ROI.
+ * - 5-field automated rule-basis parser (arXiv:2601.01706) + cross-venue skew (>250ms).
  * - Kalshi /orderbook returns orderbook_fp: { yes_dollars, no_dollars } strings.
  *   Binary duality: buying YES walks yes_asks derived from no_dollars bids at
  *   (1 - p_no); buying NO walks no_asks derived from yes_dollars bids at (1 - p_yes).
@@ -19,6 +27,7 @@
  *   (requiring >= 1500 bps buffer on HIGH_BASIS_RISK resolution wording).
  */
 
+import { createHash } from 'node:crypto';
 import { issuePreCommitSeal, type PreCommitSealReceipt } from './PolytopeOracle.js';
 
 export const POLYMARKET_SHADOW_MARKETS_URL =
@@ -40,11 +49,44 @@ export const MIN_SHADOW_CLIP_USD = 50;
 export const MAX_SHADOW_CLIP_USD = 10_000;
 export const DEFAULT_SHADOW_CLIP_USD = 500;
 export const CROSS_VENUE_WORDING_BUFFER_BPS = 1500;
+export const CROSS_VENUE_STALE_SKEW_MS = 250;
+export const DEFAULT_EXPECTED_HOLD_DAYS = 14;
+export const LOCKUP_UTILIZATION_ASSUMED = 0.6;
+
+export const SHADOW_STATISTICAL_POWER = {
+  alpha: 0.05,
+  power: 0.80,
+  zSum: 2.4865,
+  nEffAtIr015: 275,
+  nEffAtIr020: 155,
+  nEffAtIr025: 99,
+  nEffAtIr030: 69,
+} as const;
+
+export const SHADOW_COMPLIANCE_PERIMETER = {
+  ontarioPolymarketIntlStatus: 'PROHIBITED_CLOSE_ONLY_OSC_TO_2027_07_17',
+  directKalshiCanadaStatus: 'RESTRICTED_DEALER_RAILS_ONLY',
+  kalshiDevAgreementNotice: 'API v1.1 limits raw market data reuse; derived read-only analytics only',
+  heartbeatWarning: 'Never invoke Polymarket order heartbeat on prod keys (no disable endpoint)',
+} as const;
 
 export type ShadowVenue = 'polymarket' | 'kalshi';
 export type ShadowMarketStructure = 'BINARY_COMPLETENESS' | 'MULTI_OUTCOME_SIMPLEX';
 export type ShadowStrategy = 'BUY_ALL_ASK' | 'SELL_ALL_BID';
-export type ShadowMarketCategory = 'standard' | 'crypto' | 'econ' | 'politics' | 'macro' | 'sports';
+export type ShadowMarketCategory =
+  | 'standard'
+  | 'crypto'
+  | 'crypto_other'
+  | 'econ'
+  | 'politics'
+  | 'elections'
+  | 'finance'
+  | 'tech'
+  | 'weather'
+  | 'mentions'
+  | 'geopolitics'
+  | 'macro'
+  | 'sports';
 export type ShadowWordingRisk = 'LOW' | 'MEDIUM' | 'HIGH_BASIS_RISK';
 export type ShadowVerdict =
   | 'NET_EDGE_EXECUTABLE'
@@ -52,6 +94,71 @@ export type ShadowVerdict =
   | 'THIN_DEPTH'
   | 'NO_ARB_COHERENT'
   | 'BASIS_RISK_TRAP';
+
+export type RuleAuditFieldName =
+  | 'sourceAgency'
+  | 'cutoffTimestampUtc'
+  | 'triggerPredicate'
+  | 'voidSplitClause'
+  | 'outcomeSetHash';
+
+export interface RuleBasisAudit {
+  ruleTextSha256: string;
+  sourceAgency: string | null;
+  cutoffTimestampUtc: string | null;
+  triggerPredicate: string | null;
+  voidSplitClause: string | null;
+  outcomeSetHash: string;
+  missingFields: RuleAuditFieldName[];
+}
+
+export interface PolymarketOnChainFeeBreakdown {
+  docFormulaFeeUsd: number;
+  onChainConservativeBuyFeeUsd: number;
+  onChainFeeShares: number;
+  onChainFeePenaltyUsd: number;
+  conservativeTakerFeeUsd: number;
+}
+
+export interface BinaryLotteryKellyResult {
+  exactBinaryKellyFraction: number;
+  breakEvenLeg2FillProb: number;
+  operationalCapPct: number;
+  cappedModifiedKellyFraction: number;
+}
+
+export interface LockupTurnoverRoiResult {
+  endDateUtc: string | null;
+  expectedHoldDays: number;
+  cyclesPerMonth: number;
+  utilization: number;
+  modeledMonthlyReturnPct: number;
+}
+
+export interface NegRiskNoToYesEdgeResult {
+  edgeBps: number;
+  subsetSize: number;
+  complementSize: number;
+  bidNoSubsetSum: number;
+  askYesCompSum: number;
+}
+
+export interface ShadowStatisticalPower {
+  alpha: number;
+  power: number;
+  zSum: number;
+  nEffAtIr015: number;
+  nEffAtIr020: number;
+  nEffAtIr025: number;
+  nEffAtIr030: number;
+}
+
+export interface ShadowCompliancePerimeter {
+  ontarioPolymarketIntlStatus: 'PROHIBITED_CLOSE_ONLY_OSC_TO_2027_07_17';
+  directKalshiCanadaStatus: 'RESTRICTED_DEALER_RAILS_ONLY';
+  kalshiDevAgreementNotice: string;
+  heartbeatWarning: string;
+}
 
 export interface OrderBookLevel {
   price: number;
@@ -104,6 +211,10 @@ export interface ShadowLegExecution {
   levelsConsumed: number;
   fullyFilled: boolean;
   takerFeeUsd: number;
+  docFormulaFeeUsd: number;
+  onChainConservativeBuyFeeUsd: number;
+  onChainFeePenaltyUsd: number;
+  onChainFeeShares: number;
   feeRateApplied: number;
   baseFeeEnabled: boolean;
 }
@@ -125,15 +236,33 @@ export interface ShadowOpportunity {
   executableVwapSum: number;
   executableGrossEdgeBps: number;
   takerFeesUsd: number;
+  docFormulaFeesUsd: number;
+  onChainConservativeBuyFeesUsd: number;
+  onChainFeePenaltyUsd: number;
   takerFeeBps: number;
   netEdgeBpsAfterFees: number;
   leg2DelayBps: number;
   netEdgeBpsAfterLegHaircut: number;
+  executableNetEdgeBps: number;
   expectedNetPnlUsd: number;
   nakedLegWorstCaseLossUsd: number;
   estimatedFillProb: number;
   kellyScaleFactor: number;
+  exactBinaryKellyFraction: number;
+  breakEvenLeg2FillProb: number;
+  operationalCapPct: number;
   modifiedKellyFraction: number;
+  endDateUtc: string | null;
+  expectedHoldDays: number;
+  cyclesPerMonth: number;
+  modeledMonthlyReturnPct: number;
+  negRiskPlaceholderSkipped: boolean;
+  negRiskPlaceholderSkippedCount: number;
+  negRiskNoToYesEdgeBps: number | null;
+  negRiskProtocolNote: string | null;
+  ruleAudit: RuleBasisAudit;
+  crossVenueSkewMs: number;
+  staleSkewFlag: boolean;
   wordingRisk: ShadowWordingRisk;
   wordingTriggers: string[];
   crossVenueBufferRequiredBps: number;
@@ -170,10 +299,17 @@ export interface ShadowLedgerSummary {
   highWordingRiskCount: number;
   coherentCount: number;
   totalDepthScannedUsd: number;
+  totalDocFormulaFeesUsd: number;
+  totalOnChainFeePenaltyUsd: number;
+  onChainFeePenaltyUsd: number;
+  negRiskPlaceholdersSkipped: number;
+  staleSkewCount: number;
+  maxCrossVenueSkewMs: number;
 }
 
 export interface ShadowLedgerPayload {
-  engine: 'frontier-alpha-polytope-shadow-l2-v1';
+  engine: 'frontier-alpha-polytope-shadow-l2-v2';
+  schemaVersion: '2.0';
   dryRun: true;
   ordersPlaced: 0;
   capitalRiskedUsd: 0;
@@ -182,6 +318,10 @@ export interface ShadowLedgerPayload {
   source: 'live_clob_l2' | 'partial_live_fallback' | 'deterministic_offline_fallback' | 'custom_override';
   asOfUtc: string;
   clipUsd: number;
+  crossVenueSkewMs: number;
+  staleSkewFlag: boolean;
+  statisticalPower: ShadowStatisticalPower;
+  compliancePerimeter: ShadowCompliancePerimeter;
   venues: {
     polymarket: ShadowVenueStatus;
     kalshi: ShadowVenueStatus;
@@ -191,6 +331,10 @@ export interface ShadowLedgerPayload {
   methodologyNotes: {
     polymarketSortRule: string;
     polymarketFeeRule: string;
+    polymarketOnChainBuyFeeRule: string;
+    negRiskAsymmetryNote: string;
+    binaryLotteryKellyNote: string;
+    ruleBasisParserCitation: string;
     kalshiDualityRule: string;
     kalshiFeeRule: string;
     basisRiskCitation: string;
@@ -207,6 +351,7 @@ export interface ShadowMarketOverrideLeg {
   tokenId: string;
   bids: OrderBookLevel[];
   asks: OrderBookLevel[];
+  noBids?: OrderBookLevel[];
   feeRate?: number;
   baseFeeEnabled?: boolean;
 }
@@ -220,6 +365,8 @@ export interface ShadowMarketOverride {
   rulesText?: string;
   category?: ShadowMarketCategory;
   volume24hUsd?: number;
+  endDate?: string | null;
+  crossVenueSkewMs?: number;
   legs: ShadowMarketOverrideLeg[];
 }
 
@@ -244,6 +391,7 @@ interface RawPolymarketMarket {
   outcomeLabels: [string, string];
   yesProb: number;
   volume24hUsd: number;
+  endDate: string | null;
   feeScheduleRate: number | null;
   feesEnabledHint: boolean | null;
 }
@@ -254,10 +402,13 @@ interface RawPolymarketSimplexEvent {
   description: string;
   category: ShadowMarketCategory;
   volume24hUsd: number;
+  endDate: string | null;
+  placeholderSkippedCount: number;
   outcomes: Array<{
     marketId: string;
     label: string;
     yesTokenId: string;
+    noTokenId: string | null;
     yesProb: number;
     feeScheduleRate: number | null;
     feesEnabledHint: boolean | null;
@@ -271,13 +422,71 @@ interface RawKalshiMarket {
   category: ShadowMarketCategory;
   volume24hUsd: number;
   openInterestUsd: number;
+  endDate: string | null;
   hasTwoSidedQuote: boolean;
 }
 
-const CRYPTO_CATEGORY_RE = /\b(bitcoin|btc|ethereum|eth|solana|sol|crypto|doge|xrp|token|coinbase|binance)\b/i;
-const ECON_CATEGORY_RE = /\b(cpi|gdp|inflation|fed|fomc|interest rate|payroll|unemployment|recession|pce|treasury|yield|tariff)\b/i;
-const POLITICS_CATEGORY_RE = /\b(election|president|senate|house|nominee|congress|governor|prime minister|parliament|tariff|g7)\b/i;
-const SPORTS_CATEGORY_RE = /\b(vs\.?|spread:|o\/u|nba|nfl|nhl|mlb|ufc|ncaa|premier league|epl|champions league|match|game|super bowl|playoffs)\b/i;
+const GEOPOLITICS_CATEGORY_RE =
+  /\b(geopolitic|ceasefire|invasion|nato|treaty|sanctions|un security council|ukraine|taiwan|gaza|israel|iran|russia|strait)\b/i;
+const WEATHER_CATEGORY_RE =
+  /\b(hurricane|temperature|rainfall|snowfall|tornado|noaa|weather|heatwave|celsius|fahrenheit|tropical storm)\b/i;
+const MENTIONS_CATEGORY_RE =
+  /\b(mention|say the word|tweet|truth social|post on x|speech transcript)\b/i;
+const CRYPTO_OTHER_CATEGORY_RE =
+  /\b(etf approval|staking|defi|airdrop|fdv|market cap|altcoin|memecoin)\b/i;
+const CRYPTO_CATEGORY_RE =
+  /\b(bitcoin|btc|ethereum|eth|solana|sol|crypto|doge|xrp|token|coinbase|binance)\b/i;
+const ECON_CATEGORY_RE =
+  /\b(cpi|gdp|inflation|fed|fomc|interest rate|payroll|unemployment|recession|pce|treasury|yield|tariff|bank of canada)\b/i;
+const ELECTIONS_CATEGORY_RE =
+  /\b(election|presidential|primary|ballot|senate race|house race|midterm|electoral)\b/i;
+const FINANCE_CATEGORY_RE =
+  /\b(s&p\s*500|nasdaq|dow jones|earnings|ipo|stock price|sofr|gold|oil|wti|nvda|aapl|tsla|msft)\b/i;
+const TECH_CATEGORY_RE =
+  /\b(openai|anthropic|gpt|gemini|claude|spacex|starship|nvidia|ai model|benchmark|agi)\b/i;
+const POLITICS_CATEGORY_RE =
+  /\b(president|senate|house|nominee|congress|governor|prime minister|parliament|g7)\b/i;
+const SPORTS_CATEGORY_RE =
+  /\b(vs\.?|spread:|o\/u|nba|nfl|nhl|mlb|ufc|ncaa|premier league|epl|champions league|match|game|super bowl|playoffs)\b/i;
+
+const NEGRISK_PLACEHOLDER_RE =
+  /^(other|field|unnamed|placeholder|tbd|any other|none of the above|other\s*\/?\s*field|person\s+[a-z0-9]|candidate\s+[a-z0-9]|option\s+[a-z0-9])$/i;
+
+const SOURCE_AGENCY_PATTERNS: ReadonlyArray<{ label: string; pattern: RegExp }> = [
+  { label: 'Bureau of Labor Statistics (BLS)', pattern: /\b(bureau of labor statistics|bls)\b/i },
+  { label: 'Federal Reserve / FOMC', pattern: /\b(federal reserve|fomc)\b/i },
+  { label: 'Bureau of Economic Analysis (BEA)', pattern: /\b(bureau of economic analysis|bea)\b/i },
+  { label: 'Bank of Canada (BoC)', pattern: /\b(bank of canada|boc)\b/i },
+  { label: 'Statistics Canada (StatCan)', pattern: /\b(statistics canada|statcan)\b/i },
+  { label: 'US Department of the Treasury', pattern: /\b(u\.?s\.?\s+treasury|department of the treasury)\b/i },
+  { label: 'SEC', pattern: /\b(securities and exchange commission|sec)\b/i },
+  { label: 'CFTC', pattern: /\bcftc\b/i },
+  { label: 'CSA / CIRO / OSC', pattern: /\b(csa|ciro|osc|ontario securities commission)\b/i },
+  { label: 'NOAA / National Hurricane Center', pattern: /\b(noaa|national hurricane center|nhc|national weather service|nws)\b/i },
+  { label: 'Environment Canada', pattern: /\benvironment(?: and climate change)? canada\b/i },
+  { label: 'Associated Press (AP)', pattern: /\bassociated press\b/i },
+  { label: 'Federal Election Commission (FEC)', pattern: /\b(federal election commission|fec)\b/i },
+  { label: 'COMEX / CME Group', pattern: /\b(comex|cme group|cme)\b/i },
+  { label: 'Nasdaq / NYSE', pattern: /\b(nasdaq|nyse|s&p dow jones)\b/i },
+  { label: 'UMA Optimistic Oracle', pattern: /\b(uma optimistic oracle|uma oracle)\b/i },
+  { label: 'Coinbase / Binance Spot', pattern: /\b(coinbase|binance|coingecko)\b/i },
+];
+
+const VOID_SPLIT_PATTERNS: ReadonlyArray<RegExp> = [
+  /(?:void(?:ed)?|cancel(?:led|ed)?|50[\s/-]?50|split|refund(?:ed)?|dispute(?:d|s)?|postpone(?:d)?|tie|invalid|ambiguous|resolves?\s+(?:to\s+)?50(?:%|\/50))[^.;\n]{0,90}/i,
+];
+
+const TRIGGER_PREDICATE_PATTERNS: ReadonlyArray<RegExp> = [
+  /resolves?\s+(?:to\s+)?yes\s+if\s+(?:[^.;\n]|\.(?=\d)){4,120}/i,
+  /(?:exceed|above|below|at least|at most|greater than|less than|more than|higher than|lower than|cut(?:s)?(?:\s+rates)?\s+by|hike(?:s)?(?:\s+rates)?\s+by|reach|finish above|close above|beat|>=|<=|>|<)\s+(?:[^.;?\n]|\.(?=\d)){1,75}/i,
+];
+
+const CUTOFF_TIME_PATTERNS: ReadonlyArray<RegExp> = [
+  /\b\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})?\b/,
+  /\b\d{1,2}:\d{2}\s*(?:AM|PM)?\s*(?:UTC|GMT|ET|EST|EDT|CT|PT)\b/i,
+  /\b(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\s+\d{1,2},?\s+\d{4}\b/i,
+  /\b\d{4}-\d{2}-\d{2}\b/,
+];
 
 const WORDING_TRIGGERS_CI: ReadonlyArray<{ label: string; pattern: RegExp }> = [
   { label: 'announced', pattern: /\bannounced\b/i },
@@ -318,21 +527,34 @@ export function clampShadowClipUsd(raw?: number): number {
 }
 
 export function classifyShadowCategory(text: string): ShadowMarketCategory {
+  if (GEOPOLITICS_CATEGORY_RE.test(text)) return 'geopolitics';
+  if (WEATHER_CATEGORY_RE.test(text)) return 'weather';
+  if (MENTIONS_CATEGORY_RE.test(text)) return 'mentions';
+  if (CRYPTO_OTHER_CATEGORY_RE.test(text)) return 'crypto_other';
   if (CRYPTO_CATEGORY_RE.test(text)) return 'crypto';
   if (ECON_CATEGORY_RE.test(text)) return 'econ';
+  if (ELECTIONS_CATEGORY_RE.test(text)) return 'elections';
+  if (FINANCE_CATEGORY_RE.test(text)) return 'finance';
+  if (TECH_CATEGORY_RE.test(text)) return 'tech';
   if (POLITICS_CATEGORY_RE.test(text)) return 'politics';
   if (SPORTS_CATEGORY_RE.test(text)) return 'sports';
   return 'standard';
 }
 
 /**
- * Resolve Polymarket quadratic taker rate from Gamma metadata when available,
- * otherwise conservative category default (0.05 standard, 0.07 crypto, 0.01 econ).
+ * Resolve Polymarket taker rate from Gamma metadata when available,
+ * returning 0 when feesEnabled === false, otherwise category defaults:
+ * - 0.00 geopolitics
+ * - 0.01 econ / crypto_other / weather / mentions
+ * - 0.07 crypto (short-horizon high-vol)
+ * - 0.05 standard / sports / tech / elections / finance / politics / macro
  */
 export function resolvePolymarketFeeRate(
   category: ShadowMarketCategory,
-  gammaFeeScheduleRate?: number | null
+  gammaFeeScheduleRate?: number | null,
+  feesEnabled?: boolean | null
 ): number {
+  if (feesEnabled === false) return 0;
   if (
     typeof gammaFeeScheduleRate === 'number' &&
     Number.isFinite(gammaFeeScheduleRate) &&
@@ -341,9 +563,27 @@ export function resolvePolymarketFeeRate(
   ) {
     return roundNum(gammaFeeScheduleRate, 6);
   }
+  if (category === 'geopolitics') return 0;
   if (category === 'crypto') return 0.07;
-  if (category === 'econ') return 0.01;
+  if (
+    category === 'econ' ||
+    category === 'crypto_other' ||
+    category === 'weather' ||
+    category === 'mentions'
+  ) {
+    return 0.01;
+  }
   return 0.05;
+}
+
+/**
+ * Identify unnamed placeholder outcomes in augmented NegRisk events
+ * ("Other", "Field", "Unnamed", empty label, "Person A", etc.).
+ */
+export function isNegRiskPlaceholderOutcome(label: string): boolean {
+  const trimmed = typeof label === 'string' ? label.trim() : '';
+  if (!trimmed) return true;
+  return NEGRISK_PLACEHOLDER_RE.test(trimmed);
 }
 
 /**
@@ -366,7 +606,7 @@ export function parsePolymarketBaseFeeFlag(raw: unknown): {
 }
 
 /**
- * Exact Polymarket quadratic taker fee:
+ * Official Polymarket doc quadratic taker fee:
  * Fee = shares * rate * p * (1 - p), rounded to 5 decimals.
  * Maker fee = 0; when base_fee === 0 (feesEnabled === false), fee = 0.
  */
@@ -381,6 +621,329 @@ export function computePolymarketTakerFee(
   if (!Number.isFinite(rate) || rate <= 0) return 0;
   if (!Number.isFinite(price) || price <= 0 || price >= 1) return 0;
   return roundNum(shares * rate * price * (1 - price), 5);
+}
+
+/**
+ * Polymarket On-Chain BUY Fee Discrepancy (Polymarket/py-clob-client#326):
+ * Official docs claim C * r * p * (1 - p), whereas live CalculatorHelper.sol
+ * deducts (feeRateBps * min(p, 1 - p) * tokens) / (p * BPS_DIVISOR) in shares
+ * on BUY fills, whose execution-price USD cost is C * r * min(p, 1 - p)
+ * (equal to C * r * (1 - p) for p >= 0.50). Always returns the conservative
+ * higher fee alongside the doc formula fee and exact penalty delta.
+ */
+export function computePolymarketOnChainBuyFee(
+  shares: number,
+  price: number,
+  rate: number,
+  feesEnabled = true,
+  isMaker = false
+): PolymarketOnChainFeeBreakdown {
+  if (
+    isMaker ||
+    !feesEnabled ||
+    !Number.isFinite(shares) ||
+    shares <= 0 ||
+    !Number.isFinite(rate) ||
+    rate <= 0 ||
+    !Number.isFinite(price) ||
+    price <= 0 ||
+    price >= 1
+  ) {
+    return {
+      docFormulaFeeUsd: 0,
+      onChainConservativeBuyFeeUsd: 0,
+      onChainFeeShares: 0,
+      onChainFeePenaltyUsd: 0,
+      conservativeTakerFeeUsd: 0,
+    };
+  }
+
+  const docFormulaFeeUsd = roundNum(shares * rate * price * (1 - price), 5);
+  const minP = Math.min(price, 1 - price);
+  const onChainFeeShares = roundNum((rate * minP * shares) / price, 6);
+  // Execution-price USD equivalent of shares deducted on-chain:
+  // onChainFeeShares * price = shares * rate * min(p, 1 - p) = C * r * (1 - p) for p >= 0.50
+  const onChainConservativeBuyFeeUsd = roundNum(shares * rate * minP, 5);
+  const conservativeTakerFeeUsd = roundNum(
+    Math.max(docFormulaFeeUsd, onChainConservativeBuyFeeUsd),
+    5
+  );
+  const onChainFeePenaltyUsd = roundNum(
+    Math.max(0, conservativeTakerFeeUsd - docFormulaFeeUsd),
+    5
+  );
+
+  return {
+    docFormulaFeeUsd,
+    onChainConservativeBuyFeeUsd,
+    onChainFeeShares,
+    onChainFeePenaltyUsd,
+    conservativeTakerFeeUsd,
+  };
+}
+
+/**
+ * Required effective independent sample size N_eff for one-sided alpha = 0.05,
+ * power = 0.80 (zSum = 2.4865) at target Information Ratio IR.
+ */
+export function computeRequiredEffectiveSampleSize(
+  targetIr: number,
+  zSum = SHADOW_STATISTICAL_POWER.zSum
+): number {
+  if (!Number.isFinite(targetIr) || targetIr <= 0) return 0;
+  return Math.ceil((zSum / targetIr) ** 2);
+}
+
+/**
+ * Exact binary lottery Kelly sizing for two-leg non-atomic arb:
+ *   f* = max(0, (q * g - (1 - q) * L) / (g * L))
+ *   q_BE = L / (g + L)
+ * Operational cap: 5% bankroll for <= 90d hold, 2% for > 90d hold.
+ */
+export function computeBinaryLotteryKelly(params: {
+  fillProb: number;
+  netGainFraction: number;
+  nakedLossFraction: number;
+  expectedHoldDays: number;
+  kellyScaleFactor?: number;
+}): BinaryLotteryKellyResult {
+  const operationalCapPct = params.expectedHoldDays <= 90 ? 5 : 2;
+  const q = Number.isFinite(params.fillProb) ? Math.max(0, Math.min(1, params.fillProb)) : 0;
+  const g = Number.isFinite(params.netGainFraction) ? Math.max(0, params.netGainFraction) : 0;
+  const L = Number.isFinite(params.nakedLossFraction)
+    ? Math.max(0.01, Math.min(1, params.nakedLossFraction))
+    : 1;
+
+  if (g <= 0) {
+    return {
+      exactBinaryKellyFraction: 0,
+      breakEvenLeg2FillProb: 1,
+      operationalCapPct,
+      cappedModifiedKellyFraction: 0,
+    };
+  }
+
+  const breakEvenLeg2FillProb = roundNum(L / (g + L), 4);
+  const rawKelly = (q * g - (1 - q) * L) / (g * L);
+  const exactBinaryKellyFraction = roundNum(Math.max(0, rawKelly), 4);
+  const scale =
+    typeof params.kellyScaleFactor === 'number' && Number.isFinite(params.kellyScaleFactor)
+      ? Math.max(0, params.kellyScaleFactor)
+      : roundNum(0.25 * Math.sqrt(q), 4);
+  const cappedModifiedKellyFraction = roundNum(
+    Math.min(operationalCapPct / 100, scale * exactBinaryKellyFraction),
+    4
+  );
+
+  return {
+    exactBinaryKellyFraction,
+    breakEvenLeg2FillProb,
+    operationalCapPct,
+    cappedModifiedKellyFraction,
+  };
+}
+
+/**
+ * Compute capital lockup horizon, monthly cycle turnover, and modeled monthly
+ * return percentage assuming 60% capital utilization.
+ */
+export function computeLockupTurnoverRoi(params: {
+  netEdgeBps: number;
+  endDate?: string | null;
+  nowMs?: number;
+  utilization?: number;
+  fullyFilled?: boolean;
+}): LockupTurnoverRoiResult {
+  const nowMs = params.nowMs ?? Date.now();
+  const utilization =
+    typeof params.utilization === 'number' && Number.isFinite(params.utilization)
+      ? Math.max(0, Math.min(1, params.utilization))
+      : LOCKUP_UTILIZATION_ASSUMED;
+
+  let endDateUtc: string | null = null;
+  let expectedHoldDays = DEFAULT_EXPECTED_HOLD_DAYS;
+
+  if (typeof params.endDate === 'string' && params.endDate.trim() !== '') {
+    const parsedMs = Date.parse(params.endDate.trim());
+    if (Number.isFinite(parsedMs)) {
+      endDateUtc = new Date(parsedMs).toISOString();
+      const diffDays = (parsedMs - nowMs) / 86_400_000;
+      if (diffDays > 0) {
+        expectedHoldDays = roundNum(Math.max(1, Math.min(365, diffDays)), 1);
+      } else {
+        expectedHoldDays = 1;
+      }
+    }
+  }
+
+  const cyclesPerMonth = roundNum(30 / expectedHoldDays, 2);
+  const fullyFilled = params.fullyFilled ?? true;
+  const rawMonthlyPct = fullyFilled ? (params.netEdgeBps / 100) * cyclesPerMonth * utilization : 0;
+  const modeledMonthlyReturnPct = roundNum(Math.max(-100, Math.min(500, rawMonthlyPct)), 2);
+
+  return {
+    endDateUtc,
+    expectedHoldDays,
+    cyclesPerMonth,
+    utilization,
+    modeledMonthlyReturnPct,
+  };
+}
+
+/**
+ * Multi-outcome NegRisk NO -> YES + collateral asymmetry edge (arXiv:2608.00666):
+ *   edge = bid(N_S) - ask(Y_comp) - (|S| - 1) - fees
+ * NegRiskAdapter supports atomic NO -> YES + collateral conversion;
+ * YES -> NO conversion is unsupported natively.
+ */
+export function computeNegRiskNoToYesEdgeBps(params: {
+  legs: ReadonlyArray<{
+    askPrice: number;
+    noBidPrice?: number | null;
+    feePerShareUsd: number;
+  }>;
+}): NegRiskNoToYesEdgeResult | null {
+  const n = params.legs.length;
+  if (n < 3) return null;
+
+  const items = params.legs.map((leg, idx) => {
+    const askY = Number.isFinite(leg.askPrice) && leg.askPrice > 0 ? leg.askPrice : 0;
+    const bidN =
+      typeof leg.noBidPrice === 'number' &&
+      Number.isFinite(leg.noBidPrice) &&
+      leg.noBidPrice > 0 &&
+      leg.noBidPrice < 1
+        ? leg.noBidPrice
+        : askY > 0 && askY < 1
+          ? roundNum(1 - askY, 6)
+          : 0;
+    const fee = Number.isFinite(leg.feePerShareUsd) && leg.feePerShareUsd > 0 ? leg.feePerShareUsd : 0;
+    return {
+      idx,
+      askY,
+      bidN,
+      fee,
+      delta: bidN + askY - 1,
+    };
+  });
+
+  if (items.some((it) => it.askY <= 0)) return null;
+
+  // Global optimum over subsets S with 2 <= |S| <= N - 1:
+  // bid(N_S) - ask(Y_comp) - (|S| - 1) = 1 - sum(ask_all) + sum_{i in S}(bidN_i + askY_i - 1)
+  const ordered = [...items].sort((a, b) => b.delta - a.delta);
+  let targetSize = ordered.filter((it) => it.delta > 0).length;
+  targetSize = Math.max(2, Math.min(n - 1, targetSize));
+
+  const subset = ordered.slice(0, targetSize);
+  const comp = ordered.slice(targetSize);
+
+  const bidNoSubsetSum = subset.reduce((s, it) => s + it.bidN, 0);
+  const askYesCompSum = comp.reduce((s, it) => s + it.askY, 0);
+  const totalFeesPerShare = items.reduce((s, it) => s + it.fee, 0);
+
+  const netEdge = bidNoSubsetSum - askYesCompSum - (subset.length - 1) - totalFeesPerShare;
+  return {
+    edgeBps: roundNum(netEdge * 10_000, 2),
+    subsetSize: subset.length,
+    complementSize: comp.length,
+    bidNoSubsetSum: roundNum(bidNoSubsetSum, 6),
+    askYesCompSum: roundNum(askYesCompSum, 6),
+  };
+}
+
+/**
+ * 5-field automated rule-basis parser (arXiv:2601.01706):
+ * Extracts ruleTextSha256, sourceAgency, cutoffTimestampUtc, triggerPredicate,
+ * voidSplitClause, outcomeSetHash, and enumerates any missingFields.
+ */
+export function parseRuleAudit(params: {
+  question: string;
+  rulesText?: string;
+  outcomeLabels: ReadonlyArray<string>;
+  endDate?: string | null;
+}): RuleBasisAudit {
+  const question = typeof params.question === 'string' ? params.question.trim() : '';
+  const rulesText = typeof params.rulesText === 'string' ? params.rulesText.trim() : '';
+  const combined = `${question}\n${rulesText}`.trim();
+  const ruleTextSha256 = createHash('sha256').update(combined).digest('hex');
+
+  let sourceAgency: string | null = null;
+  for (const item of SOURCE_AGENCY_PATTERNS) {
+    if (item.pattern.test(combined)) {
+      sourceAgency = item.label;
+      break;
+    }
+  }
+  if (!sourceAgency) {
+    const genericAgency = combined.match(
+      /(?:according to|published by|reported by|determined by|settled by|source:)\s+([A-Z][A-Za-z0-9&.,' -]{2,48})/
+    );
+    if (genericAgency?.[1]) {
+      sourceAgency = genericAgency[1].trim().replace(/[.,;]+$/, '');
+    }
+  }
+
+  let cutoffTimestampUtc: string | null = null;
+  if (typeof params.endDate === 'string' && params.endDate.trim() !== '') {
+    const parsedMs = Date.parse(params.endDate.trim());
+    if (Number.isFinite(parsedMs)) {
+      cutoffTimestampUtc = new Date(parsedMs).toISOString();
+    }
+  }
+  if (!cutoffTimestampUtc) {
+    for (const pat of CUTOFF_TIME_PATTERNS) {
+      const m = combined.match(pat);
+      if (m?.[0]) {
+        const parsedMs = Date.parse(m[0]);
+        cutoffTimestampUtc = Number.isFinite(parsedMs) ? new Date(parsedMs).toISOString() : m[0].trim();
+        break;
+      }
+    }
+  }
+
+  let triggerPredicate: string | null = null;
+  for (const pat of TRIGGER_PREDICATE_PATTERNS) {
+    const m = combined.match(pat);
+    if (m?.[0]) {
+      triggerPredicate = m[0].trim();
+      break;
+    }
+  }
+
+  let voidSplitClause: string | null = null;
+  for (const pat of VOID_SPLIT_PATTERNS) {
+    const m = combined.match(pat);
+    if (m?.[0]) {
+      voidSplitClause = m[0].trim();
+      break;
+    }
+  }
+
+  const cleanOutcomes = params.outcomeLabels
+    .map((l) => (typeof l === 'string' ? l.trim().toLowerCase() : ''))
+    .filter((l) => l.length > 0)
+    .sort();
+  const outcomeSetHash = createHash('sha256')
+    .update(JSON.stringify(cleanOutcomes))
+    .digest('hex');
+
+  const missingFields: RuleAuditFieldName[] = [];
+  if (!sourceAgency) missingFields.push('sourceAgency');
+  if (!cutoffTimestampUtc) missingFields.push('cutoffTimestampUtc');
+  if (!triggerPredicate) missingFields.push('triggerPredicate');
+  if (!voidSplitClause) missingFields.push('voidSplitClause');
+  if (cleanOutcomes.length < 2) missingFields.push('outcomeSetHash');
+
+  return {
+    ruleTextSha256,
+    sourceAgency,
+    cutoffTimestampUtc,
+    triggerPredicate,
+    voidSplitClause,
+    outcomeSetHash,
+    missingFields,
+  };
 }
 
 /**
@@ -803,6 +1366,7 @@ interface LegAuditSpec {
   outcomeLabel: string;
   tokenId: string;
   book: NormalizedOrderBook;
+  noBook?: NormalizedOrderBook;
   feeRate: number;
   baseFeeEnabled: boolean;
 }
@@ -815,6 +1379,9 @@ interface DirectionEvaluation {
   executableVwapSum: number;
   executableGrossEdgeBps: number;
   takerFeesUsd: number;
+  docFormulaFeesUsd: number;
+  onChainConservativeBuyFeesUsd: number;
+  onChainFeePenaltyUsd: number;
   takerFeeBps: number;
   netEdgeBpsAfterFees: number;
   leg2DelayBps: number;
@@ -855,21 +1422,50 @@ function evaluateCompleteSetDirection(
     const ladder = side === 'BUY' ? spec.book.asks : spec.book.bids;
     const walk = walkBookForShares(ladder, targetShares, side);
 
+    let docFormulaFeeUsd = 0;
+    let onChainConservativeBuyFeeUsd = 0;
+    let onChainFeeShares = 0;
     let takerFeeUsd = 0;
+
     for (const fill of walk.fills) {
       if (venue === 'polymarket') {
-        takerFeeUsd += computePolymarketTakerFee(
-          fill.shares,
-          fill.price,
-          spec.feeRate,
-          spec.baseFeeEnabled,
-          false
-        );
+        if (side === 'BUY') {
+          const breakdown = computePolymarketOnChainBuyFee(
+            fill.shares,
+            fill.price,
+            spec.feeRate,
+            spec.baseFeeEnabled,
+            false
+          );
+          docFormulaFeeUsd += breakdown.docFormulaFeeUsd;
+          onChainConservativeBuyFeeUsd += breakdown.onChainConservativeBuyFeeUsd;
+          onChainFeeShares += breakdown.onChainFeeShares;
+          takerFeeUsd += breakdown.conservativeTakerFeeUsd;
+        } else {
+          const docFee = computePolymarketTakerFee(
+            fill.shares,
+            fill.price,
+            spec.feeRate,
+            spec.baseFeeEnabled,
+            false
+          );
+          docFormulaFeeUsd += docFee;
+          onChainConservativeBuyFeeUsd += docFee;
+          takerFeeUsd += docFee;
+        }
       } else {
-        takerFeeUsd += computeKalshiTakerFee(fill.shares, fill.price, 1, false);
+        const kalshiFee = computeKalshiTakerFee(fill.shares, fill.price, 1, false);
+        docFormulaFeeUsd += kalshiFee;
+        onChainConservativeBuyFeeUsd += kalshiFee;
+        takerFeeUsd += kalshiFee;
       }
     }
-    takerFeeUsd = roundNum(takerFeeUsd, 5);
+
+    docFormulaFeeUsd = roundNum(docFormulaFeeUsd, 5);
+    onChainConservativeBuyFeeUsd = roundNum(onChainConservativeBuyFeeUsd, 5);
+    onChainFeeShares = roundNum(onChainFeeShares, 6);
+    takerFeeUsd = roundNum(Math.max(docFormulaFeeUsd, onChainConservativeBuyFeeUsd, takerFeeUsd), 5);
+    const onChainFeePenaltyUsd = roundNum(Math.max(0, takerFeeUsd - docFormulaFeeUsd), 5);
 
     return {
       outcomeLabel: spec.outcomeLabel,
@@ -887,6 +1483,10 @@ function evaluateCompleteSetDirection(
       levelsConsumed: walk.levelsConsumed,
       fullyFilled: walk.fullyFilled,
       takerFeeUsd,
+      docFormulaFeeUsd,
+      onChainConservativeBuyFeeUsd,
+      onChainFeePenaltyUsd,
+      onChainFeeShares,
       feeRateApplied: venue === 'polymarket' ? spec.feeRate : 0.07,
       baseFeeEnabled: venue === 'polymarket' ? spec.baseFeeEnabled : true,
     };
@@ -907,10 +1507,19 @@ function evaluateCompleteSetDirection(
         )
       : -10_000;
 
+  const docFormulaFeesUsd = roundNum(
+    legs.reduce((sum, l) => sum + l.docFormulaFeeUsd, 0),
+    4
+  );
+  const onChainConservativeBuyFeesUsd = roundNum(
+    legs.reduce((sum, l) => sum + l.onChainConservativeBuyFeeUsd, 0),
+    4
+  );
   const takerFeesUsd = roundNum(
     legs.reduce((sum, l) => sum + l.takerFeeUsd, 0),
     4
   );
+  const onChainFeePenaltyUsd = roundNum(Math.max(0, takerFeesUsd - docFormulaFeesUsd), 4);
   const takerFeeBps =
     matchedShares > 0 ? roundNum((takerFeesUsd / matchedShares) * 10_000, 2) : 0;
 
@@ -983,6 +1592,9 @@ function evaluateCompleteSetDirection(
     executableVwapSum,
     executableGrossEdgeBps,
     takerFeesUsd,
+    docFormulaFeesUsd,
+    onChainConservativeBuyFeesUsd,
+    onChainFeePenaltyUsd,
     takerFeeBps,
     netEdgeBpsAfterFees,
     leg2DelayBps,
@@ -1032,16 +1644,38 @@ export function auditShadowMarket(params: {
   category: ShadowMarketCategory;
   volume24hUsd: number;
   clipUsd: number;
+  endDate?: string | null;
+  nowMs?: number;
+  crossVenueSkewMs?: number;
+  negRiskPlaceholderSkippedCount?: number;
   legs: ReadonlyArray<LegAuditSpec>;
 }): ShadowOpportunity {
   const clipUsd = clampShadowClipUsd(params.clipUsd);
-  const buyEval = evaluateCompleteSetDirection(params.venue, 'BUY_ALL_ASK', clipUsd, params.legs);
+
+  // Filter unnamed placeholder outcomes on multi-outcome NegRisk simplices
+  let activeLegs = params.legs;
+  let inlineSkipped = 0;
+  if (params.structure === 'MULTI_OUTCOME_SIMPLEX') {
+    const named = params.legs.filter((l) => !isNegRiskPlaceholderOutcome(l.outcomeLabel));
+    const skipped = params.legs.length - named.length;
+    if (skipped > 0 && named.length >= 2) {
+      activeLegs = named;
+      inlineSkipped = skipped;
+    } else if (skipped > 0) {
+      inlineSkipped = skipped;
+    }
+  }
+  const negRiskPlaceholderSkippedCount =
+    Math.max(0, Math.floor(params.negRiskPlaceholderSkippedCount ?? 0)) + inlineSkipped;
+  const negRiskPlaceholderSkipped = negRiskPlaceholderSkippedCount > 0;
+
+  const buyEval = evaluateCompleteSetDirection(params.venue, 'BUY_ALL_ASK', clipUsd, activeLegs);
 
   let bidCompletenessEdgeBps: number | null = null;
   let chosen = buyEval;
 
   if (params.structure === 'BINARY_COMPLETENESS') {
-    const sellEval = evaluateCompleteSetDirection(params.venue, 'SELL_ALL_BID', clipUsd, params.legs);
+    const sellEval = evaluateCompleteSetDirection(params.venue, 'SELL_ALL_BID', clipUsd, activeLegs);
     bidCompletenessEdgeBps = sellEval.fullyFilled ? sellEval.netEdgeBpsAfterFees : null;
     if (
       sellEval.fullyFilled &&
@@ -1061,25 +1695,68 @@ export function auditShadowMarket(params: {
     wordingRisk: wording.risk,
   });
 
+  const lockup = computeLockupTurnoverRoi({
+    netEdgeBps: chosen.netEdgeBpsAfterLegHaircut,
+    endDate: params.endDate,
+    nowMs: params.nowMs,
+    utilization: LOCKUP_UTILIZATION_ASSUMED,
+    fullyFilled: chosen.fullyFilled,
+  });
+
+  const binaryKelly = computeBinaryLotteryKelly({
+    fillProb: chosen.estimatedFillProb,
+    netGainFraction: Math.max(0, chosen.netEdgeBpsAfterLegHaircut / 10_000),
+    nakedLossFraction: Math.max(0.01, chosen.nakedLegWorstCaseLossUsd / Math.max(1, clipUsd)),
+    expectedHoldDays: lockup.expectedHoldDays,
+    kellyScaleFactor: chosen.kellyScaleFactor,
+  });
+
   const modifiedKellyFraction =
-    verdict === 'NET_EDGE_EXECUTABLE'
-      ? roundNum(
-          Math.min(
-            0.2,
-            chosen.kellyScaleFactor *
-              Math.min(
-                1,
-                (chosen.netEdgeBpsAfterLegHaircut / 10_000) /
-                  Math.max(0.05, chosen.nakedLegWorstCaseLossUsd / Math.max(1, clipUsd))
-              )
-          ),
-          4
-        )
-      : 0;
+    verdict === 'NET_EDGE_EXECUTABLE' ? binaryKelly.cappedModifiedKellyFraction : 0;
+
+  let negRiskNoToYesEdgeBps: number | null = null;
+  let negRiskProtocolNote: string | null = null;
+  if (params.structure === 'MULTI_OUTCOME_SIMPLEX') {
+    const negRiskEdge = computeNegRiskNoToYesEdgeBps({
+      legs: activeLegs.map((spec, idx) => {
+        const legExec = buyEval.legs[idx];
+        const feePerShareUsd =
+          legExec && legExec.sharesFilled > 0 ? legExec.takerFeeUsd / legExec.sharesFilled : 0;
+        return {
+          askPrice: legExec?.avgFillPrice || spec.book.topAsk || 0,
+          noBidPrice: spec.noBook?.topBid ?? null,
+          feePerShareUsd,
+        };
+      }),
+    });
+    negRiskNoToYesEdgeBps = negRiskEdge ? negRiskEdge.edgeBps : null;
+    negRiskProtocolNote =
+      'NO -> YES + collateral is atomic via NegRiskAdapter; YES -> NO conversion is unsupported natively (arXiv:2608.00666).';
+  }
+
+  const ruleAudit = parseRuleAudit({
+    question: params.question,
+    rulesText: params.rulesText,
+    outcomeLabels: activeLegs.map((l) => l.outcomeLabel),
+    endDate: params.endDate,
+  });
+
+  const crossVenueSkewMs = roundNum(
+    typeof params.crossVenueSkewMs === 'number' && Number.isFinite(params.crossVenueSkewMs)
+      ? Math.max(0, params.crossVenueSkewMs)
+      : 0,
+    1
+  );
+  const staleSkewFlag = crossVenueSkewMs > CROSS_VENUE_STALE_SKEW_MS;
 
   const topPrices = chosen.legs.map((l) => l.topOfBookPrice);
   const midPrices = chosen.legs.map((l) => l.midPrice);
   const bregmanKlDivergence = computeBregmanSimplexDivergence(topPrices, midPrices);
+
+  const penaltyNote =
+    chosen.onChainFeePenaltyUsd > 0
+      ? ` (includes +$${chosen.onChainFeePenaltyUsd.toFixed(2)} on-chain BUY fee penalty per py-clob-client#326)`
+      : '';
 
   let rationale: string;
   if (verdict === 'THIN_DEPTH') {
@@ -1087,11 +1764,11 @@ export function auditShadowMarket(params: {
   } else if (verdict === 'BASIS_RISK_TRAP') {
     rationale = `Flagged as resolution-wording trap (${wording.triggers.join(', ')}): requires >= ${CROSS_VENUE_WORDING_BUFFER_BPS} bps buffer (arXiv:2508.03474).`;
   } else if (verdict === 'NET_EDGE_EXECUTABLE') {
-    rationale = `Executable complete-set net edge +${chosen.netEdgeBpsAfterLegHaircut.toFixed(1)} bps after $${chosen.takerFeesUsd.toFixed(2)} taker fees and ${chosen.leg2DelayBps.toFixed(1)} bps Leg-2 delay haircut (dry-run only).`;
+    rationale = `Executable complete-set net edge +${chosen.netEdgeBpsAfterLegHaircut.toFixed(1)} bps after $${chosen.takerFeesUsd.toFixed(2)} conservative taker fees${penaltyNote} and ${chosen.leg2DelayBps.toFixed(1)} bps Leg-2 delay haircut (dry-run only).`;
   } else if (verdict === 'FEE_EATEN_ILLUSION') {
-    rationale = `Gross mid edge +${chosen.grossMidEdgeBps.toFixed(1)} bps erased to ${chosen.netEdgeBpsAfterLegHaircut.toFixed(1)} bps by L2 VWAP (${chosen.executableVwapSum.toFixed(4)}), $${chosen.takerFeesUsd.toFixed(2)} fees, and ${chosen.leg2DelayBps.toFixed(1)} bps Leg-2 haircut.`;
+    rationale = `Gross mid edge +${chosen.grossMidEdgeBps.toFixed(1)} bps erased to ${chosen.netEdgeBpsAfterLegHaircut.toFixed(1)} bps by L2 VWAP (${chosen.executableVwapSum.toFixed(4)}), $${chosen.takerFeesUsd.toFixed(2)} conservative fees${penaltyNote}, and ${chosen.leg2DelayBps.toFixed(1)} bps Leg-2 haircut.`;
   } else {
-    rationale = `Coherent order book: executable VWAP sum ${chosen.executableVwapSum.toFixed(4)} (${chosen.netEdgeBpsAfterLegHaircut.toFixed(1)} bps net after fees and Leg-2 delay).`;
+    rationale = `Coherent order book: executable VWAP sum ${chosen.executableVwapSum.toFixed(4)} (${chosen.netEdgeBpsAfterLegHaircut.toFixed(1)} bps net after fees${penaltyNote} and Leg-2 delay).`;
   }
 
   return {
@@ -1102,7 +1779,7 @@ export function auditShadowMarket(params: {
     marketId: params.marketId,
     question: params.question,
     category: params.category,
-    outcomeCount: params.legs.length,
+    outcomeCount: activeLegs.length,
     verdict,
     clipUsd,
     fullyFilled: chosen.fullyFilled,
@@ -1111,15 +1788,33 @@ export function auditShadowMarket(params: {
     executableVwapSum: chosen.executableVwapSum,
     executableGrossEdgeBps: chosen.executableGrossEdgeBps,
     takerFeesUsd: chosen.takerFeesUsd,
+    docFormulaFeesUsd: chosen.docFormulaFeesUsd,
+    onChainConservativeBuyFeesUsd: chosen.onChainConservativeBuyFeesUsd,
+    onChainFeePenaltyUsd: chosen.onChainFeePenaltyUsd,
     takerFeeBps: chosen.takerFeeBps,
     netEdgeBpsAfterFees: chosen.netEdgeBpsAfterFees,
     leg2DelayBps: chosen.leg2DelayBps,
     netEdgeBpsAfterLegHaircut: chosen.netEdgeBpsAfterLegHaircut,
+    executableNetEdgeBps: chosen.netEdgeBpsAfterLegHaircut,
     expectedNetPnlUsd: chosen.expectedNetPnlUsd,
     nakedLegWorstCaseLossUsd: chosen.nakedLegWorstCaseLossUsd,
     estimatedFillProb: chosen.estimatedFillProb,
     kellyScaleFactor: chosen.kellyScaleFactor,
+    exactBinaryKellyFraction: binaryKelly.exactBinaryKellyFraction,
+    breakEvenLeg2FillProb: binaryKelly.breakEvenLeg2FillProb,
+    operationalCapPct: binaryKelly.operationalCapPct,
     modifiedKellyFraction,
+    endDateUtc: lockup.endDateUtc,
+    expectedHoldDays: lockup.expectedHoldDays,
+    cyclesPerMonth: lockup.cyclesPerMonth,
+    modeledMonthlyReturnPct: lockup.modeledMonthlyReturnPct,
+    negRiskPlaceholderSkipped,
+    negRiskPlaceholderSkippedCount,
+    negRiskNoToYesEdgeBps,
+    negRiskProtocolNote,
+    ruleAudit,
+    crossVenueSkewMs,
+    staleSkewFlag,
     wordingRisk: wording.risk,
     wordingTriggers: wording.triggers,
     crossVenueBufferRequiredBps: wording.crossVenueBufferRequiredBps,
@@ -1215,6 +1910,12 @@ function parsePolymarketGammaMarkets(raw: unknown): RawPolymarketMarket[] {
         : null;
     const feeScheduleRate = feeSchedule ? parseFinite(feeSchedule.rate) : null;
     const feesEnabledHint = typeof rec.feesEnabled === 'boolean' ? rec.feesEnabled : null;
+    const endDate =
+      typeof rec.endDate === 'string' && rec.endDate.trim()
+        ? rec.endDate.trim()
+        : typeof rec.endDateIso === 'string' && rec.endDateIso.trim()
+          ? rec.endDateIso.trim()
+          : null;
 
     out.push({
       id,
@@ -1226,6 +1927,7 @@ function parsePolymarketGammaMarkets(raw: unknown): RawPolymarketMarket[] {
       outcomeLabels: [outcomes[0] || 'YES', outcomes[1] || 'NO'],
       yesProb,
       volume24hUsd,
+      endDate,
       feeScheduleRate,
       feesEnabledHint,
     });
@@ -1255,6 +1957,7 @@ function parsePolymarketNegRiskEvents(raw: unknown): RawPolymarketSimplexEvent[]
     if (!eventId || !title || rawMarkets.length < 3) continue;
 
     const activeOutcomes: RawPolymarketSimplexEvent['outcomes'] = [];
+    let placeholderSkippedCount = 0;
     for (const mItem of rawMarkets) {
       if (!mItem || typeof mItem !== 'object') continue;
       const m = mItem as Record<string, unknown>;
@@ -1267,16 +1970,23 @@ function parsePolymarketNegRiskEvents(raw: unknown): RawPolymarketSimplexEvent[]
         m.feeSchedule && typeof m.feeSchedule === 'object'
           ? (m.feeSchedule as Record<string, unknown>)
           : null;
-      const label =
+      const rawLabel =
         typeof m.groupItemTitle === 'string' && m.groupItemTitle.trim()
           ? m.groupItemTitle.trim()
-          : typeof m.question === 'string'
+          : typeof m.question === 'string' && m.question.trim()
             ? m.question.trim().slice(0, 48)
-            : `Outcome ${activeOutcomes.length + 1}`;
+            : '';
+
+      if (isNegRiskPlaceholderOutcome(rawLabel)) {
+        placeholderSkippedCount += 1;
+        continue;
+      }
+
       activeOutcomes.push({
         marketId: typeof m.id === 'string' || typeof m.id === 'number' ? String(m.id) : tokenIds[0],
-        label,
+        label: rawLabel,
         yesTokenId: tokenIds[0],
+        noTokenId: tokenIds[1] ?? null,
         yesProb,
         feeScheduleRate: feeSchedule ? parseFinite(feeSchedule.rate) : null,
         feesEnabledHint: typeof m.feesEnabled === 'boolean' ? m.feesEnabled : null,
@@ -1289,12 +1999,20 @@ function parsePolymarketNegRiskEvents(raw: unknown): RawPolymarketSimplexEvent[]
     const volume24hUsd =
       parseFinite(rec.volume24hr) ?? parseFinite(rec.volume) ?? 0;
     const description = typeof rec.description === 'string' ? rec.description : '';
+    const endDate =
+      typeof rec.endDate === 'string' && rec.endDate.trim()
+        ? rec.endDate.trim()
+        : typeof rec.endDateIso === 'string' && rec.endDateIso.trim()
+          ? rec.endDateIso.trim()
+          : null;
     out.push({
       eventId,
       title,
       description,
       category: classifyShadowCategory(title),
       volume24hUsd,
+      endDate,
+      placeholderSkippedCount,
       outcomes: activeOutcomes,
     });
   }
@@ -1366,6 +2084,14 @@ function parseKalshiCandidateMarkets(marketsRaw: unknown, eventsRaw: unknown): R
     const noBid = parseFinite(rec.no_bid_dollars) ?? parseFinite(rec.no_bid) ?? 0;
     const yesAsk = parseFinite(rec.yes_ask_dollars) ?? parseFinite(rec.yes_ask) ?? 0;
     const hasTwoSidedQuote = yesBid > 0 && (noBid > 0 || (yesAsk > 0 && yesAsk < 1));
+    const endDate =
+      typeof rec.expected_expiration_time === 'string' && rec.expected_expiration_time.trim()
+        ? rec.expected_expiration_time.trim()
+        : typeof rec.close_time === 'string' && rec.close_time.trim()
+          ? rec.close_time.trim()
+          : typeof rec.expiration_time === 'string' && rec.expiration_time.trim()
+            ? rec.expiration_time.trim()
+            : null;
 
     dedup.set(ticker, {
       ticker,
@@ -1374,6 +2100,7 @@ function parseKalshiCandidateMarkets(marketsRaw: unknown, eventsRaw: unknown): R
       category: classifyShadowCategory(`${title} ${ticker}`),
       volume24hUsd,
       openInterestUsd,
+      endDate,
       hasTwoSidedQuote,
     });
   }
@@ -1401,7 +2128,8 @@ function buildFallbackPolymarketOpportunities(clipUsd: number): ShadowOpportunit
     structure: 'BINARY_COMPLETENESS',
     marketId: 'fallback-pm-fed-jan',
     question: 'Will the FOMC cut rates by 25 bps at the upcoming meeting?',
-    rulesText: 'Resolves based on official Federal Reserve FOMC statement.',
+    rulesText:
+      'Resolves YES if official Federal Reserve FOMC statement cuts target range by 25 bps by 2:00 PM ET; void if meeting cancelled.',
     category: 'econ',
     volume24hUsd: 412_500,
     clipUsd,
@@ -1435,7 +2163,8 @@ function buildFallbackPolymarketOpportunities(clipUsd: number): ShadowOpportunit
     structure: 'MULTI_OUTCOME_SIMPLEX',
     marketId: 'fallback-pm-simplex-fomc',
     question: 'Fed Rate Decision Multi-Outcome Simplex (4 outcomes)',
-    rulesText: 'Mutually exclusive neg-risk outcomes settled by official FOMC release.',
+    rulesText:
+      'Mutually exclusive neg-risk outcomes settled by official Federal Reserve FOMC release at 2:00 PM ET; void if postponed.',
     category: 'econ',
     volume24hUsd: 785_000,
     clipUsd,
@@ -1476,6 +2205,16 @@ function buildFallbackPolymarketOpportunities(clipUsd: number): ShadowOpportunit
         book: buildNormalizedBook(
           [{ price: 0.05, size: 3000 }],
           [{ price: 0.06, size: 3000 }, { price: 0.07, size: 4000 }]
+        ),
+        feeRate: 0.01,
+        baseFeeEnabled: true,
+      },
+      {
+        outcomeLabel: 'Other',
+        tokenId: 'fallback-pm-sx-placeholder',
+        book: buildNormalizedBook(
+          [{ price: 0.005, size: 100 }],
+          [{ price: 0.02, size: 100 }]
         ),
         feeRate: 0.01,
         baseFeeEnabled: true,
@@ -1569,6 +2308,23 @@ function summarizeOpportunities(
     ),
     2
   );
+  const totalDocFormulaFeesUsd = roundNum(
+    opportunities.reduce((sum, o) => sum + o.docFormulaFeesUsd, 0),
+    4
+  );
+  const totalOnChainFeePenaltyUsd = roundNum(
+    opportunities.reduce((sum, o) => sum + o.onChainFeePenaltyUsd, 0),
+    4
+  );
+  const negRiskPlaceholdersSkipped = opportunities.reduce(
+    (sum, o) => sum + o.negRiskPlaceholderSkippedCount,
+    0
+  );
+  const staleSkewCount = opportunities.filter((o) => o.staleSkewFlag).length;
+  const maxCrossVenueSkewMs =
+    scannedMarkets > 0
+      ? roundNum(Math.max(...opportunities.map((o) => o.crossVenueSkewMs)), 1)
+      : 0;
 
   return {
     scannedMarkets,
@@ -1584,6 +2340,12 @@ function summarizeOpportunities(
     highWordingRiskCount,
     coherentCount,
     totalDepthScannedUsd,
+    totalDocFormulaFeesUsd,
+    totalOnChainFeePenaltyUsd,
+    onChainFeePenaltyUsd: totalOnChainFeePenaltyUsd,
+    negRiskPlaceholdersSkipped,
+    staleSkewCount,
+    maxCrossVenueSkewMs,
   };
 }
 
@@ -1603,7 +2365,8 @@ export async function runPolytopeShadowScan(
     booksFetched: 0,
     simplexEventsScanned: 0,
     latencyMs: 0,
-    feeModel: 'Quadratic taker: shares * rate * p * (1 - p) [base_fee > 0 flag, maker = $0]',
+    feeModel:
+      'Conservative max(doc C*r*p*(1-p), on-chain BUY C*r*min(p,1-p) [py-clob-client#326]); base_fee > 0 & Gamma feesEnabled flag, maker = $0',
   };
   const kalshiStatus: ShadowVenueStatus = {
     live: false,
@@ -1616,6 +2379,7 @@ export async function runPolytopeShadowScan(
 
   let opportunities: ShadowOpportunity[] = [];
   let source: ShadowLedgerPayload['source'] = 'deterministic_offline_fallback';
+  let reportCrossVenueSkewMs = 0;
 
   if (Array.isArray(options.marketOverrides) && options.marketOverrides.length > 0) {
     source = 'custom_override';
@@ -1631,18 +2395,29 @@ export async function runPolytopeShadowScan(
         category: ov.category ?? classifyShadowCategory(ov.question),
         volume24hUsd: ov.volume24hUsd ?? 0,
         clipUsd,
+        endDate: ov.endDate ?? null,
+        crossVenueSkewMs: ov.crossVenueSkewMs ?? 0,
         legs: ov.legs.map((l) => ({
           outcomeLabel: l.outcomeLabel,
           tokenId: l.tokenId,
           book: buildNormalizedBook(l.bids, l.asks),
+          noBook: Array.isArray(l.noBids) ? buildNormalizedBook(l.noBids, []) : undefined,
           feeRate:
             ov.venue === 'polymarket'
-              ? resolvePolymarketFeeRate(ov.category ?? classifyShadowCategory(ov.question), l.feeRate)
+              ? resolvePolymarketFeeRate(
+                  ov.category ?? classifyShadowCategory(ov.question),
+                  l.feeRate,
+                  l.baseFeeEnabled
+                )
               : 0.07,
           baseFeeEnabled: l.baseFeeEnabled ?? true,
         })),
       })
     );
+    reportCrossVenueSkewMs =
+      opportunities.length > 0
+        ? roundNum(Math.max(...opportunities.map((o) => o.crossVenueSkewMs)), 1)
+        : 0;
   } else if (!options.forceFallback) {
     const pmStart = Date.now();
     const kalshiStart = Date.now();
@@ -1676,6 +2451,9 @@ export async function runPolytopeShadowScan(
     const selectedPmSimplex = pmEvents.slice(0, maxPolymarketSimplex);
     const selectedKalshi = kalshiCandidates.slice(0, maxKalshiMarkets);
 
+    let pmDoneMs = pmStart;
+    let kalshiDoneMs = kalshiStart;
+
     const [pmBinaryResults, pmSimplexResults, kalshiResults] = await Promise.all([
       Promise.all(
         selectedPmBinary.map(async (m): Promise<ShadowOpportunity | null> => {
@@ -1696,6 +2474,7 @@ export async function runPolytopeShadowScan(
               fetchImpl
             ),
           ]);
+          pmDoneMs = Math.max(pmDoneMs, Date.now());
 
           if (!yesBookResp.ok || !noBookResp.ok) return null;
           const yesBook = parsePolymarketOrderBook(yesBookResp.data);
@@ -1706,7 +2485,14 @@ export async function runPolytopeShadowScan(
           const feeFlag = feeResp.ok
             ? parsePolymarketBaseFeeFlag(feeResp.data)
             : { baseFeeRaw: m.feesEnabledHint === false ? 0 : 1000, feesEnabled: m.feesEnabledHint !== false };
-          const feeRate = resolvePolymarketFeeRate(m.category, m.feeScheduleRate);
+          const effectiveFeesEnabled =
+            m.feesEnabledHint === false ? false : feeFlag.feesEnabled;
+          const feeRate = resolvePolymarketFeeRate(
+            m.category,
+            m.feeScheduleRate,
+            effectiveFeesEnabled
+          );
+          const legSkewMs = Math.abs(yesBookResp.latencyMs - noBookResp.latencyMs);
 
           return auditShadowMarket({
             id: `pm-bin-${m.id}`,
@@ -1718,20 +2504,22 @@ export async function runPolytopeShadowScan(
             category: m.category,
             volume24hUsd: m.volume24hUsd,
             clipUsd,
+            endDate: m.endDate,
+            crossVenueSkewMs: legSkewMs,
             legs: [
               {
                 outcomeLabel: m.outcomeLabels[0],
                 tokenId: m.yesTokenId,
                 book: yesBook,
                 feeRate,
-                baseFeeEnabled: feeFlag.feesEnabled,
+                baseFeeEnabled: effectiveFeesEnabled,
               },
               {
                 outcomeLabel: m.outcomeLabels[1],
                 tokenId: m.noTokenId,
                 book: noBook,
                 feeRate,
-                baseFeeEnabled: feeFlag.feesEnabled,
+                baseFeeEnabled: effectiveFeesEnabled,
               },
             ],
           });
@@ -1757,6 +2545,7 @@ export async function runPolytopeShadowScan(
               )
             ),
           ]);
+          pmDoneMs = Math.max(pmDoneMs, Date.now());
 
           if (bookResps.some((r) => !r.ok)) return null;
           const feeFlag = feeResp.ok
@@ -1764,13 +2553,15 @@ export async function runPolytopeShadowScan(
             : { baseFeeRaw: 1000, feesEnabled: true };
 
           const legs: LegAuditSpec[] = [];
+          const latencies: number[] = [];
           for (let i = 0; i < ev.outcomes.length; i++) {
             const outcome = ev.outcomes[i];
             const book = parsePolymarketOrderBook(bookResps[i].data);
+            latencies.push(bookResps[i].latencyMs);
             pmStatus.booksFetched += 1;
-            const feeRate = resolvePolymarketFeeRate(ev.category, outcome.feeScheduleRate);
             const enabled =
               outcome.feesEnabledHint !== null ? outcome.feesEnabledHint && feeFlag.feesEnabled : feeFlag.feesEnabled;
+            const feeRate = resolvePolymarketFeeRate(ev.category, outcome.feeScheduleRate, enabled);
             legs.push({
               outcomeLabel: outcome.label,
               tokenId: outcome.yesTokenId,
@@ -1779,6 +2570,9 @@ export async function runPolytopeShadowScan(
               baseFeeEnabled: enabled,
             });
           }
+
+          const legSkewMs =
+            latencies.length > 1 ? Math.max(...latencies) - Math.min(...latencies) : 0;
 
           pmStatus.simplexEventsScanned += 1;
           return auditShadowMarket({
@@ -1791,6 +2585,9 @@ export async function runPolytopeShadowScan(
             category: ev.category,
             volume24hUsd: ev.volume24hUsd,
             clipUsd,
+            endDate: ev.endDate,
+            crossVenueSkewMs: legSkewMs,
+            negRiskPlaceholderSkippedCount: ev.placeholderSkippedCount,
             legs,
           });
         })
@@ -1803,6 +2600,7 @@ export async function runPolytopeShadowScan(
             timeoutMs,
             fetchImpl
           );
+          kalshiDoneMs = Math.max(kalshiDoneMs, Date.now());
           if (!obResp.ok) return null;
           const parsed = parseKalshiOrderBook(obResp.data);
           if (
@@ -1824,6 +2622,8 @@ export async function runPolytopeShadowScan(
             category: m.category,
             volume24hUsd: m.volume24hUsd,
             clipUsd,
+            endDate: m.endDate,
+            crossVenueSkewMs: 0,
             legs: [
               {
                 outcomeLabel: 'YES',
@@ -1845,8 +2645,8 @@ export async function runPolytopeShadowScan(
       ),
     ]);
 
-    pmStatus.latencyMs = Date.now() - pmStart;
-    kalshiStatus.latencyMs = Date.now() - kalshiStart;
+    pmStatus.latencyMs = Math.max(0, pmDoneMs - pmStart);
+    kalshiStatus.latencyMs = Math.max(0, kalshiDoneMs - kalshiStart);
 
     const livePm = [
       ...pmBinaryResults.filter((x): x is ShadowOpportunity => x !== null),
@@ -1856,6 +2656,12 @@ export async function runPolytopeShadowScan(
 
     pmStatus.live = livePm.length > 0;
     kalshiStatus.live = liveKalshi.length > 0;
+
+    if (pmStatus.live && kalshiStatus.live) {
+      reportCrossVenueSkewMs = roundNum(Math.abs(pmDoneMs - kalshiDoneMs), 1);
+    } else {
+      reportCrossVenueSkewMs = 0;
+    }
 
     if (!pmStatus.live) {
       pmStatus.error = pmStatus.error ?? 'No live Polymarket L2 books available; using deterministic fallback';
@@ -1867,7 +2673,14 @@ export async function runPolytopeShadowScan(
 
     const finalPm = pmStatus.live ? livePm : buildFallbackPolymarketOpportunities(clipUsd);
     const finalKalshi = kalshiStatus.live ? liveKalshi : buildFallbackKalshiOpportunities(clipUsd);
-    opportunities = [...finalPm, ...finalKalshi];
+    opportunities = [...finalPm, ...finalKalshi].map((opp) => {
+      const effectiveSkew = roundNum(Math.max(opp.crossVenueSkewMs, reportCrossVenueSkewMs), 1);
+      return {
+        ...opp,
+        crossVenueSkewMs: effectiveSkew,
+        staleSkewFlag: effectiveSkew > CROSS_VENUE_STALE_SKEW_MS,
+      };
+    });
 
     if (pmStatus.live && kalshiStatus.live) {
       source = 'live_clob_l2';
@@ -1901,8 +2714,15 @@ export async function runPolytopeShadowScan(
     return b.netEdgeBpsAfterLegHaircut - a.netEdgeBpsAfterLegHaircut;
   });
 
+  const summary = summarizeOpportunities(opportunities);
+  const finalCrossVenueSkewMs = roundNum(
+    Math.max(reportCrossVenueSkewMs, summary.maxCrossVenueSkewMs),
+    1
+  );
+
   const payload: ShadowLedgerPayload = {
-    engine: 'frontier-alpha-polytope-shadow-l2-v1',
+    engine: 'frontier-alpha-polytope-shadow-l2-v2',
+    schemaVersion: '2.0',
     dryRun: true,
     ordersPlaced: 0,
     capitalRiskedUsd: 0,
@@ -1911,15 +2731,23 @@ export async function runPolytopeShadowScan(
     source,
     asOfUtc: new Date().toISOString(),
     clipUsd,
+    crossVenueSkewMs: finalCrossVenueSkewMs,
+    staleSkewFlag: finalCrossVenueSkewMs > CROSS_VENUE_STALE_SKEW_MS,
+    statisticalPower: { ...SHADOW_STATISTICAL_POWER },
+    compliancePerimeter: { ...SHADOW_COMPLIANCE_PERIMETER },
     venues: {
       polymarket: pmStatus,
       kalshi: kalshiStatus,
     },
-    summary: summarizeOpportunities(opportunities),
+    summary,
     opportunities,
     methodologyNotes: {
       polymarketSortRule: 'Polymarket /book bids explicitly sorted DESC and asks explicitly sorted ASC before walking.',
-      polymarketFeeRule: 'Polymarket base_fee=1000 treated as binary enabled flag (not 10%); quadratic taker fee = shares * rate * p * (1 - p) rounded to 5 decimals; maker = $0.',
+      polymarketFeeRule: 'Polymarket base_fee=1000 treated as binary enabled flag (not 10%); doc quadratic taker fee = shares * rate * p * (1 - p) rounded to 5 decimals; maker = $0.',
+      polymarketOnChainBuyFeeRule: 'On-chain CalculatorHelper.sol BUY fee discrepancy (Polymarket/py-clob-client#326): (feeRateBps * min(p, 1 - p) * tokens) / (p * BPS_DIVISOR) in shares = C * r * (1 - p) USD for p >= 0.50; conservative higher fee drives takerFeesUsd and executableNetEdgeBps.',
+      negRiskAsymmetryNote: 'Multi-outcome NegRiskAdapter supports atomic NO -> YES + collateral conversion (bid(N_S) - ask(Y_comp) - (|S| - 1) - fees); YES -> NO is unsupported natively (arXiv:2608.00666). Unnamed placeholder legs ("Other", "Field", "Unnamed") are skipped.',
+      binaryLotteryKellyNote: 'Exact binary lottery Kelly f* = max(0, (q*g - (1-q)*L) / (g*L)), break-even q_BE = L / (g + L), capped at 5% (<=90d) or 2% (>90d) with 60%-utilization lockup turnover ROI.',
+      ruleBasisParserCitation: '5-field automated rule-basis parser (sourceAgency, cutoffTimestampUtc, triggerPredicate, voidSplitClause, outcomeSetHash) per arXiv:2601.01706; cross-venue skew > 250ms sets staleSkewFlag.',
       kalshiDualityRule: 'Kalshi orderbook_fp binary duality: yes_asks derived from no_dollars bids at (1 - p_no); no_asks derived from yes_dollars bids at (1 - p_yes).',
       kalshiFeeRule: 'Kalshi taker fee = ceil_centicent(0.07 * C * P * (1 - P)), peaking at $0.0175/contract at P = 0.50; maker = $0.',
       basisRiskCitation: 'Cross-venue oracle/timing wording disparities require >= 1500 bps buffer per arXiv:2508.03474.',

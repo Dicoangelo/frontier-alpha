@@ -3,17 +3,28 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { forensicSeal } from '../../src/forensics/ForensicSeal.js';
 import {
+  CROSS_VENUE_STALE_SKEW_MS,
   CROSS_VENUE_WORDING_BUFFER_BPS,
+  SHADOW_COMPLIANCE_PERIMETER,
+  SHADOW_STATISTICAL_POWER,
   auditShadowMarket,
   ceilCenticent,
   clampShadowClipUsd,
+  classifyShadowCategory,
+  computeBinaryLotteryKelly,
   computeBregmanSimplexDivergence,
   computeKalshiTakerFee,
+  computeLockupTurnoverRoi,
+  computeNegRiskNoToYesEdgeBps,
+  computePolymarketOnChainBuyFee,
   computePolymarketTakerFee,
+  computeRequiredEffectiveSampleSize,
   detectResolutionWordingRisk,
+  isNegRiskPlaceholderOutcome,
   parseKalshiOrderBook,
   parsePolymarketBaseFeeFlag,
   parsePolymarketOrderBook,
+  parseRuleAudit,
   resolvePolymarketFeeRate,
   runPolytopeShadowScan,
   walkBookForClip,
@@ -494,5 +505,305 @@ describe('POLYTOPE-ORACLE Live L2 Shadow Ledger (src/cvrf/PolytopeShadowLogger.t
     const srcText = readFileSync(srcPath, 'utf-8');
     expect(srcText).not.toMatch(/[\u2013\u2014]/);
     expect(JSON.stringify(fallback)).not.toMatch(/[\u2013\u2014]/);
+  });
+
+  it('v2: captures Polymarket on-chain BUY fee discrepancy (py-clob-client#326) and category/feesEnabled rates', () => {
+    // For p >= 0.50: doc formula is C * r * p * (1 - p), whereas CalculatorHelper.sol
+    // charges C * r * (1 - p) in USD equivalent (2x at p = 0.50!)
+    const atHalf = computePolymarketOnChainBuyFee(100, 0.5, 0.05, true, false);
+    expect(atHalf.docFormulaFeeUsd).toBe(1.25);
+    expect(atHalf.onChainConservativeBuyFeeUsd).toBe(2.5);
+    expect(atHalf.onChainFeeShares).toBe(5);
+    expect(atHalf.onChainFeePenaltyUsd).toBe(1.25);
+    expect(atHalf.conservativeTakerFeeUsd).toBe(2.5);
+
+    // At p = 0.75: doc = 100 * 0.05 * 0.75 * 0.25 = 0.9375; on-chain = 100 * 0.05 * 0.25 = 1.25
+    const atHigh = computePolymarketOnChainBuyFee(100, 0.75, 0.05, true, false);
+    expect(atHigh.docFormulaFeeUsd).toBe(0.9375);
+    expect(atHigh.onChainConservativeBuyFeeUsd).toBe(1.25);
+    expect(atHigh.onChainFeePenaltyUsd).toBeCloseTo(0.3125, 5);
+    expect(atHigh.conservativeTakerFeeUsd).toBe(1.25);
+
+    // Zero fee when feesEnabled === false or maker
+    expect(computePolymarketOnChainBuyFee(100, 0.6, 0.05, false, false).conservativeTakerFeeUsd).toBe(0);
+    expect(computePolymarketOnChainBuyFee(100, 0.6, 0.05, true, true).conservativeTakerFeeUsd).toBe(0);
+
+    // Expanded category defaults & Gamma feesEnabled=false override
+    expect(resolvePolymarketFeeRate('geopolitics', null)).toBe(0);
+    expect(resolvePolymarketFeeRate('econ', null)).toBe(0.01);
+    expect(resolvePolymarketFeeRate('crypto_other', null)).toBe(0.01);
+    expect(resolvePolymarketFeeRate('weather', null)).toBe(0.01);
+    expect(resolvePolymarketFeeRate('mentions', null)).toBe(0.01);
+    expect(resolvePolymarketFeeRate('standard', null)).toBe(0.05);
+    expect(resolvePolymarketFeeRate('sports', null)).toBe(0.05);
+    expect(resolvePolymarketFeeRate('tech', null)).toBe(0.05);
+    expect(resolvePolymarketFeeRate('elections', null)).toBe(0.05);
+    expect(resolvePolymarketFeeRate('finance', null)).toBe(0.05);
+    expect(resolvePolymarketFeeRate('standard', 0.05, false)).toBe(0);
+    expect(classifyShadowCategory('Will NATO ceasefire treaty pass?')).toBe('geopolitics');
+    expect(classifyShadowCategory('Will NOAA hurricane landfall exceed 3?')).toBe('weather');
+
+    // Audit uses conservative higher fee for takerFeesUsd and executableNetEdgeBps
+    const opp = auditShadowMarket({
+      id: 'pm-fee-trap',
+      venue: 'polymarket',
+      structure: 'BINARY_COMPLETENESS',
+      marketId: 'pm-fee-trap',
+      question: 'Will S&P 500 close above 6000?',
+      rulesText: 'Settled by S&P Dow Jones close.',
+      category: 'finance',
+      volume24hUsd: 250_000,
+      clipUsd: 500,
+      legs: [
+        {
+          outcomeLabel: 'YES',
+          tokenId: 'y-trap',
+          book: parsePolymarketOrderBook({
+            bids: [{ price: '0.47', size: '5000' }],
+            asks: [{ price: '0.48', size: '5000' }],
+          }),
+          feeRate: 0.05,
+          baseFeeEnabled: true,
+        },
+        {
+          outcomeLabel: 'NO',
+          tokenId: 'n-trap',
+          book: parsePolymarketOrderBook({
+            bids: [{ price: '0.50', size: '5000' }],
+            asks: [{ price: '0.51', size: '5000' }],
+          }),
+          feeRate: 0.05,
+          baseFeeEnabled: true,
+        },
+      ],
+    });
+    expect(opp.onChainConservativeBuyFeesUsd).toBeGreaterThan(opp.docFormulaFeesUsd);
+    expect(opp.onChainFeePenaltyUsd).toBeGreaterThan(0);
+    expect(opp.takerFeesUsd).toBe(opp.onChainConservativeBuyFeesUsd);
+    expect(opp.executableNetEdgeBps).toBe(opp.netEdgeBpsAfterLegHaircut);
+    expect(opp.legs[1].onChainConservativeBuyFeeUsd).toBeGreaterThan(opp.legs[1].docFormulaFeeUsd);
+  });
+
+  it('v2: skips unnamed NegRisk placeholders and computes NegRisk NO -> YES asymmetry (arXiv:2608.00666)', () => {
+    expect(isNegRiskPlaceholderOutcome('Other')).toBe(true);
+    expect(isNegRiskPlaceholderOutcome('Field')).toBe(true);
+    expect(isNegRiskPlaceholderOutcome('Unnamed')).toBe(true);
+    expect(isNegRiskPlaceholderOutcome('   ')).toBe(true);
+    expect(isNegRiskPlaceholderOutcome('Cut 25 bps')).toBe(false);
+
+    // Explicit NO bids richer than 1 - ask(Y) unlock positive NO -> YES + collateral edge
+    // S = {0, 1} (|S|=2), comp = {2}: bid(N_S) = 0.78 + 0.58 = 1.36, ask(Y_comp) = 0.31, |S|-1 = 1
+    // gross = 1.36 - 0.31 - 1.00 = +0.05 (+500 bps) before 0.005 fees = +450 bps
+    const nrEdge = computeNegRiskNoToYesEdgeBps({
+      legs: [
+        { askPrice: 0.25, noBidPrice: 0.78, feePerShareUsd: 0.002 },
+        { askPrice: 0.45, noBidPrice: 0.58, feePerShareUsd: 0.002 },
+        { askPrice: 0.31, noBidPrice: 0.70, feePerShareUsd: 0.001 },
+      ],
+    });
+    expect(nrEdge).not.toBeNull();
+    expect(nrEdge!.subsetSize).toBe(2);
+    expect(nrEdge!.edgeBps).toBeCloseTo(450, 1);
+
+    const simplexOpp = auditShadowMarket({
+      id: 'negrisk-placeholder-test',
+      venue: 'polymarket',
+      structure: 'MULTI_OUTCOME_SIMPLEX',
+      marketId: 'nr-1',
+      question: 'Fed Rate Simplex',
+      rulesText: 'Official Federal Reserve FOMC release at 2:00 PM ET; void if postponed.',
+      category: 'econ',
+      volume24hUsd: 600_000,
+      clipUsd: 500,
+      legs: [
+        {
+          outcomeLabel: 'Cut 25 bps',
+          tokenId: 'nr-1a',
+          book: parsePolymarketOrderBook({ bids: [{ price: '0.24', size: '5000' }], asks: [{ price: '0.25', size: '5000' }] }),
+          noBook: parsePolymarketOrderBook({ bids: [{ price: '0.78', size: '5000' }], asks: [] }),
+          feeRate: 0.01,
+          baseFeeEnabled: true,
+        },
+        {
+          outcomeLabel: 'Hold',
+          tokenId: 'nr-1b',
+          book: parsePolymarketOrderBook({ bids: [{ price: '0.44', size: '5000' }], asks: [{ price: '0.45', size: '5000' }] }),
+          noBook: parsePolymarketOrderBook({ bids: [{ price: '0.58', size: '5000' }], asks: [] }),
+          feeRate: 0.01,
+          baseFeeEnabled: true,
+        },
+        {
+          outcomeLabel: 'Hike 25 bps',
+          tokenId: 'nr-1c',
+          book: parsePolymarketOrderBook({ bids: [{ price: '0.30', size: '5000' }], asks: [{ price: '0.31', size: '5000' }] }),
+          noBook: parsePolymarketOrderBook({ bids: [{ price: '0.70', size: '5000' }], asks: [] }),
+          feeRate: 0.01,
+          baseFeeEnabled: true,
+        },
+        {
+          outcomeLabel: 'Other',
+          tokenId: 'nr-other',
+          book: parsePolymarketOrderBook({ bids: [{ price: '0.01', size: '100' }], asks: [{ price: '0.02', size: '100' }] }),
+          feeRate: 0.01,
+          baseFeeEnabled: true,
+        },
+        {
+          outcomeLabel: 'Unnamed',
+          tokenId: 'nr-unnamed',
+          book: parsePolymarketOrderBook({ bids: [{ price: '0.01', size: '100' }], asks: [{ price: '0.02', size: '100' }] }),
+          feeRate: 0.01,
+          baseFeeEnabled: true,
+        },
+      ],
+    });
+    expect(simplexOpp.negRiskPlaceholderSkipped).toBe(true);
+    expect(simplexOpp.negRiskPlaceholderSkippedCount).toBe(2);
+    expect(simplexOpp.outcomeCount).toBe(3);
+    expect(simplexOpp.negRiskNoToYesEdgeBps).not.toBeNull();
+    expect(simplexOpp.negRiskNoToYesEdgeBps!).toBeGreaterThan(0);
+    expect(simplexOpp.negRiskProtocolNote).toContain('NO -> YES');
+  });
+
+  it('v2: computes exact binary lottery Kelly (q_BE), operational caps (5% vs 2%), and lockup turnover ROI', () => {
+    // g = 0.05, L = 0.50 -> q_BE = 0.50 / 0.55 = 0.9091
+    const belowBe = computeBinaryLotteryKelly({
+      fillProb: 0.85,
+      netGainFraction: 0.05,
+      nakedLossFraction: 0.5,
+      expectedHoldDays: 30,
+    });
+    expect(belowBe.breakEvenLeg2FillProb).toBeCloseTo(0.9091, 4);
+    expect(belowBe.exactBinaryKellyFraction).toBe(0);
+    expect(belowBe.operationalCapPct).toBe(5);
+    expect(belowBe.cappedModifiedKellyFraction).toBe(0);
+
+    // Above q_BE: q = 0.95 -> f* = (0.95*0.05 - 0.05*0.50)/(0.05*0.50) = 0.90
+    const aboveBeShort = computeBinaryLotteryKelly({
+      fillProb: 0.95,
+      netGainFraction: 0.05,
+      nakedLossFraction: 0.5,
+      expectedHoldDays: 45,
+    });
+    expect(aboveBeShort.exactBinaryKellyFraction).toBeCloseTo(0.9, 4);
+    expect(aboveBeShort.operationalCapPct).toBe(5);
+    expect(aboveBeShort.cappedModifiedKellyFraction).toBe(0.05);
+
+    // Long lockup (> 90 days) hard-caps at 2%
+    const aboveBeLong = computeBinaryLotteryKelly({
+      fillProb: 0.95,
+      netGainFraction: 0.05,
+      nakedLossFraction: 0.5,
+      expectedHoldDays: 180,
+    });
+    expect(aboveBeLong.operationalCapPct).toBe(2);
+    expect(aboveBeLong.cappedModifiedKellyFraction).toBe(0.02);
+
+    // Lockup turnover ROI at 60% utilization
+    const nowMs = Date.UTC(2026, 11, 20, 0, 0, 0);
+    const roi15d = computeLockupTurnoverRoi({
+      netEdgeBps: 100, // 1.00% per cycle
+      endDate: '2027-01-04T00:00:00Z', // 15 days
+      nowMs,
+    });
+    expect(roi15d.expectedHoldDays).toBe(15);
+    expect(roi15d.cyclesPerMonth).toBe(2);
+    expect(roi15d.modeledMonthlyReturnPct).toBe(1.2); // 1% * 2 cycles * 60% utilization
+
+    // Default 14 days when endDate missing, clamped 1..365 when extreme
+    const defaultRoi = computeLockupTurnoverRoi({ netEdgeBps: 100, endDate: null, nowMs });
+    expect(defaultRoi.expectedHoldDays).toBe(14);
+    const clampedMax = computeLockupTurnoverRoi({ netEdgeBps: 100, endDate: '2030-01-01T00:00:00Z', nowMs });
+    expect(clampedMax.expectedHoldDays).toBe(365);
+  });
+
+  it('v2: extracts 5-field rule audit (arXiv:2601.01706), stale skew (>250ms), N_eff power, and compliance perimeter', async () => {
+    const complete = parseRuleAudit({
+      question: 'Will US Core CPI YoY exceed 2.8%?',
+      rulesText:
+        'Resolves YES if official Bureau of Labor Statistics (BLS) US Core CPI YoY exceeds 2.8% at 2027-01-15T13:30:00Z; void if release cancelled.',
+      outcomeLabels: ['YES', 'NO'],
+      endDate: '2027-01-15T13:30:00Z',
+    });
+    expect(complete.ruleTextSha256).toMatch(/^[a-f0-9]{64}$/);
+    expect(complete.outcomeSetHash).toMatch(/^[a-f0-9]{64}$/);
+    expect(complete.sourceAgency).toBe('Bureau of Labor Statistics (BLS)');
+    expect(complete.cutoffTimestampUtc).toBe('2027-01-15T13:30:00.000Z');
+    expect(complete.triggerPredicate).toContain('2.8%');
+    expect(complete.voidSplitClause).toMatch(/void/i);
+    expect(complete.missingFields).toEqual([]);
+
+    const incomplete = parseRuleAudit({
+      question: 'Mystery outcome?',
+      rulesText: '',
+      outcomeLabels: ['YES', 'NO'],
+    });
+    expect(incomplete.missingFields).toEqual(
+      expect.arrayContaining(['sourceAgency', 'cutoffTimestampUtc', 'triggerPredicate', 'voidSplitClause'])
+    );
+
+    // Cross-venue skew threshold (> 250ms sets staleSkewFlag: true)
+    const freshOpp = auditShadowMarket({
+      id: 'skew-fresh',
+      venue: 'polymarket',
+      structure: 'BINARY_COMPLETENESS',
+      marketId: 'sk-1',
+      question: 'Will CPI exceed 3%?',
+      rulesText: 'BLS release.',
+      category: 'econ',
+      volume24hUsd: 10000,
+      clipUsd: 500,
+      crossVenueSkewMs: CROSS_VENUE_STALE_SKEW_MS,
+      legs: [
+        { outcomeLabel: 'YES', tokenId: 'y', book: parsePolymarketOrderBook({ bids: [{ price: '0.49', size: '2000' }], asks: [{ price: '0.50', size: '2000' }] }), feeRate: 0.01, baseFeeEnabled: true },
+        { outcomeLabel: 'NO', tokenId: 'n', book: parsePolymarketOrderBook({ bids: [{ price: '0.49', size: '2000' }], asks: [{ price: '0.50', size: '2000' }] }), feeRate: 0.01, baseFeeEnabled: true },
+      ],
+    });
+    expect(freshOpp.staleSkewFlag).toBe(false);
+
+    const staleOpp = auditShadowMarket({
+      id: 'skew-stale',
+      venue: 'polymarket',
+      structure: 'BINARY_COMPLETENESS',
+      marketId: 'sk-2',
+      question: 'Will CPI exceed 3%?',
+      rulesText: 'BLS release.',
+      category: 'econ',
+      volume24hUsd: 10000,
+      clipUsd: 500,
+      crossVenueSkewMs: CROSS_VENUE_STALE_SKEW_MS + 1,
+      legs: [
+        { outcomeLabel: 'YES', tokenId: 'y', book: parsePolymarketOrderBook({ bids: [{ price: '0.49', size: '2000' }], asks: [{ price: '0.50', size: '2000' }] }), feeRate: 0.01, baseFeeEnabled: true },
+        { outcomeLabel: 'NO', tokenId: 'n', book: parsePolymarketOrderBook({ bids: [{ price: '0.49', size: '2000' }], asks: [{ price: '0.50', size: '2000' }] }), feeRate: 0.01, baseFeeEnabled: true },
+      ],
+    });
+    expect(staleOpp.staleSkewFlag).toBe(true);
+
+    // Statistical power N_eff exact integers
+    expect(computeRequiredEffectiveSampleSize(0.15)).toBe(275);
+    expect(computeRequiredEffectiveSampleSize(0.20)).toBe(155);
+    expect(computeRequiredEffectiveSampleSize(0.25)).toBe(99);
+    expect(computeRequiredEffectiveSampleSize(0.30)).toBe(69);
+    expect(SHADOW_STATISTICAL_POWER).toEqual({
+      alpha: 0.05,
+      power: 0.80,
+      zSum: 2.4865,
+      nEffAtIr015: 275,
+      nEffAtIr020: 155,
+      nEffAtIr025: 99,
+      nEffAtIr030: 69,
+    });
+
+    // Report exposes statisticalPower, compliancePerimeter, and v2 summary metrics
+    const report = await runPolytopeShadowScan({ forceFallback: true, clipUsd: 500 });
+    expect(report.engine).toBe('frontier-alpha-polytope-shadow-l2-v2');
+    expect(report.statisticalPower).toEqual(SHADOW_STATISTICAL_POWER);
+    expect(report.compliancePerimeter).toEqual(SHADOW_COMPLIANCE_PERIMETER);
+    expect(report.compliancePerimeter.ontarioPolymarketIntlStatus).toBe(
+      'PROHIBITED_CLOSE_ONLY_OSC_TO_2027_07_17'
+    );
+    expect(report.compliancePerimeter.directKalshiCanadaStatus).toBe('RESTRICTED_DEALER_RAILS_ONLY');
+    expect(report.summary.onChainFeePenaltyUsd).toBeGreaterThan(0);
+    expect(report.summary.negRiskPlaceholdersSkipped).toBeGreaterThanOrEqual(1);
+    expect(report.seal.pqcReservedAlg).toBe('ML-DSA-65');
   });
 });

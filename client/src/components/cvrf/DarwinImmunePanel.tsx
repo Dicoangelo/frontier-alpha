@@ -770,8 +770,168 @@ export interface SpectralRadarApiReport {
 }
 
 type SpectralSealVerifyState = 'pending' | 'verified' | 'failed' | 'unverified';
+type RnSealVerifyState = 'idle' | 'pending' | 'verified' | 'failed' | 'unverified';
 
-type PanelViewTab = 'overview' | 'shadow-ledger' | 'ontario-rails';
+export type RnKernelScenarioId =
+  | 'single_sensor_nullspace'
+  | 'joint_nullspace_collapse'
+  | 'prior_healing_anomaly'
+  | 'l2_orderbook_nullspace';
+
+export type RnKernelActionVerdict = 'ESCALATE_ANOMALY' | 'QUARANTINE_NULLSPACE' | 'ALLOW';
+
+export interface RnKernelHideabilityEntry {
+  id: string;
+  label: string;
+  vector: number[];
+  rho: number;
+  nullspaceEnergy: number;
+  classification: 'HIDEABLE_IN_NULLSPACE' | 'WEAKLY_OBSERVABLE' | 'EVIDENCED' | string;
+}
+
+export interface RnKernelOrthogonalSensorRank {
+  id: string;
+  label: string;
+  costUsd: number;
+  deltaLogdet: number;
+  gainPerUsd: number;
+  gainPer1kUsd: number;
+  nullspaceOverlap: number;
+  projectedRankGain: number;
+  rationale: string;
+}
+
+export interface RnKernelScenarioOverview {
+  id: RnKernelScenarioId;
+  label: string;
+  shortLabel: string;
+  description: string;
+  actionVerdict: RnKernelActionVerdict;
+  eer: number;
+  pfr: number;
+  rank: number;
+  nullity: number;
+  stateDim: number;
+  conditionNumber: number | null;
+  dfs: number;
+  bayesianPrecisionShare: number;
+  chi2Red: number;
+  psdW2: number;
+  anomalyTriggered: boolean;
+  antiPriorHealingLocked: boolean;
+  hideableCount: number;
+  nextOrthogonalSensorId: string | null;
+  nextOrthogonalSensorLabel: string | null;
+}
+
+export interface RnKernelApiReport {
+  schemaVersion: string;
+  engine: string;
+  scenarioId: RnKernelScenarioId | 'custom' | string;
+  scenarioLabel: string;
+  description: string;
+  dryRun: true;
+  paperTradingOnly: true;
+  ordersPlaced: 0;
+  provesByteCommitmentOnly: true;
+  pqcReservedAlg: string;
+  actionVerdict: RnKernelActionVerdict;
+  verdictReasons: string[];
+  summary: string;
+  dimensions: {
+    stateDim: number;
+    sensorCount: number;
+    totalObsDim: number;
+    candidateCount: number;
+  };
+  featureNames: string[];
+  eer: number;
+  pfr: number;
+  eerMode: 'probe_direction' | 'isotropic_subspace' | string;
+  rank: number;
+  nullity: number;
+  conditionNumber: number | null;
+  hessianConditionNumber: number | null;
+  dfs: number;
+  bayesianPrecisionShare: number;
+  chi2Red: number;
+  psdW2: number;
+  psdMeanShiftNorm: number;
+  psdBuresCovTerm: number;
+  sensorRanks: Array<{
+    id: string;
+    label: string;
+    obsDim: number;
+    rank: number;
+    nullity: number;
+  }>;
+  hideabilityScores: RnKernelHideabilityEntry[];
+  hideableCount: number;
+  weaklyObservableCount: number;
+  evidencedCount: number;
+  anomalyAnchor: {
+    triggered: boolean;
+    chi2Stat: number;
+    dof: number;
+    chi2Red: number;
+    maxAbsZ: number;
+    chi2Threshold: number;
+    zThreshold: number;
+    antiPriorHealingLocked: boolean;
+    flaggedIndices: number[];
+    flaggedLabels: string[];
+    hasObservations: boolean;
+  };
+  nextOrthogonalSensor: RnKernelOrthogonalSensorRank | null;
+  candidateRankings: RnKernelOrthogonalSensorRank[];
+  sha256Digest: string;
+  evaluatedAt: string;
+  scenarios?: RnKernelScenarioOverview[];
+  scenarioReports?: Record<string, Omit<RnKernelApiReport, 'seal' | 'scenarios' | 'scenarioReports'>>;
+  seal: {
+    sealId: string;
+    receiptId: string;
+    subjectType: string;
+    issuedAt: string;
+    sealedAt: string;
+    subjectHash: string;
+    payloadHash: string;
+    algorithm: string;
+    publicKey: string;
+    signature: string;
+    keyMode?: 'persistent' | 'ephemeral' | string;
+    pqcReservedAlg?: string;
+  };
+}
+
+const RN_KERNEL_SCENARIO_OPTIONS: ReadonlyArray<{ id: RnKernelScenarioId; shortLabel: string }> = [
+  { id: 'single_sensor_nullspace', shortLabel: 'Single Sensor Nullspace' },
+  { id: 'joint_nullspace_collapse', shortLabel: 'Joint Nullspace Collapse' },
+  { id: 'prior_healing_anomaly', shortLabel: 'Prior Healing Anomaly' },
+  { id: 'l2_orderbook_nullspace', shortLabel: 'L2->L3 Orderbook Nullspace' },
+];
+
+function rnVerdictBadgeClass(verdict: string): string {
+  if (verdict === 'ESCALATE_ANOMALY') {
+    return 'border-rose-400/55 bg-rose-500/20 text-rose-100';
+  }
+  if (verdict === 'QUARANTINE_NULLSPACE') {
+    return 'border-amber-400/55 bg-amber-500/20 text-amber-100';
+  }
+  return 'border-emerald-400/55 bg-emerald-500/20 text-emerald-100';
+}
+
+function rnHideabilityBadgeClass(classification: string): string {
+  if (classification === 'HIDEABLE_IN_NULLSPACE') {
+    return 'border-rose-400/45 bg-rose-500/15 text-rose-200';
+  }
+  if (classification === 'WEAKLY_OBSERVABLE') {
+    return 'border-amber-400/45 bg-amber-500/15 text-amber-200';
+  }
+  return 'border-emerald-400/45 bg-emerald-500/15 text-emerald-200';
+}
+
+type PanelViewTab = 'overview' | 'shadow-ledger' | 'ontario-rails' | 'rn-kernel';
 type FalsificationPresetId = 'dead-salmon' | 'crowded-clone' | 'orthogonal-alpha';
 type GlossaryTermId = 'har-rv' | 'kim-jo-bn' | 'bh-fdr' | 'crowding-r0';
 type SleeveFilter = 'all' | 'core-equity' | 'defensive-reserve';
@@ -1803,6 +1963,13 @@ export function DarwinImmunePanel() {
   const [ontarioValidationResult, setOntarioValidationResult] =
     useState<OntarioValidatedTicketReport | null>(null);
 
+  const [rnScenarioId, setRnScenarioId] = useState<RnKernelScenarioId>('single_sensor_nullspace');
+  const [rnReport, setRnReport] = useState<RnKernelApiReport | null>(null);
+  const [rnLoading, setRnLoading] = useState<boolean>(false);
+  const [rnRefreshing, setRnRefreshing] = useState<boolean>(false);
+  const [rnError, setRnError] = useState<string | null>(null);
+  const [rnSealState, setRnSealState] = useState<RnSealVerifyState>('idle');
+
   const falsifyAbortRef = useRef<AbortController | null>(null);
   const polytopeAbortRef = useRef<AbortController | null>(null);
   const premortemAbortRef = useRef<AbortController | null>(null);
@@ -1811,6 +1978,8 @@ export function DarwinImmunePanel() {
   const shadowAbortRef = useRef<AbortController | null>(null);
   const ontarioAbortRef = useRef<AbortController | null>(null);
   const ontarioValidateAbortRef = useRef<AbortController | null>(null);
+  const rnAbortRef = useRef<AbortController | null>(null);
+  const rnSealAbortRef = useRef<AbortController | null>(null);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const toastCounterRef = useRef<number>(0);
@@ -2035,6 +2204,101 @@ export function DarwinImmunePanel() {
     return () => controller.abort();
   }, [activeTab, capital]);
 
+  const fetchRnKernelSnapshot = (scenario: RnKernelScenarioId, isRefresh = false) => {
+    rnAbortRef.current?.abort();
+    const controller = new AbortController();
+    rnAbortRef.current = controller;
+
+    if (isRefresh) {
+      setRnRefreshing(true);
+    } else {
+      setRnLoading(true);
+    }
+    setRnError(null);
+    setRnSealState('idle');
+
+    fetch(`/api/v1/darwin/rn-kernel?scenario=${encodeURIComponent(scenario)}`, {
+      signal: controller.signal,
+    })
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
+      .then(
+        (json: {
+          success?: boolean;
+          data?: RnKernelApiReport;
+          error?: { message?: string };
+        }) => {
+          if (controller.signal.aborted) return;
+          if (json.success && json.data) {
+            setRnReport(json.data);
+            setRnError(null);
+          } else {
+            setRnError(json.error?.message ?? 'RN-Kernel returned invalid payload');
+          }
+        }
+      )
+      .catch((err: unknown) => {
+        if (controller.signal.aborted) return;
+        if (err instanceof Error && err.name === 'AbortError') return;
+        setRnError('Live RN-Kernel endpoint unavailable');
+      })
+      .finally(() => {
+        if (controller.signal.aborted) return;
+        setRnLoading(false);
+        setRnRefreshing(false);
+      });
+  };
+
+  useEffect(() => {
+    if (activeTab !== 'rn-kernel') return;
+    fetchRnKernelSnapshot(rnScenarioId, false);
+    return () => {
+      rnAbortRef.current?.abort();
+      rnSealAbortRef.current?.abort();
+    };
+  }, [activeTab, rnScenarioId]);
+
+  const handleVerifyRnSeal = () => {
+    if (!rnReport?.seal?.signature) {
+      setRnSealState('unverified');
+      return;
+    }
+    rnSealAbortRef.current?.abort();
+    const controller = new AbortController();
+    rnSealAbortRef.current = controller;
+
+    setRnSealState('pending');
+    const { seal, ...subject } = rnReport;
+    fetch('/api/v1/seal/verify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ receipt: seal, subject }),
+      signal: controller.signal,
+    })
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
+      .then(
+        (json: {
+          success?: boolean;
+          data?: { valid?: boolean; signedByThisServer?: boolean };
+        }) => {
+          if (controller.signal.aborted) return;
+          if (json.success && json.data?.valid === true) {
+            setRnSealState('verified');
+            pushToast(`RN-Kernel seal verified (${seal.receiptId.slice(0, 8)})`);
+          } else if (json.success && json.data?.valid === false) {
+            setRnSealState('failed');
+            pushToast('RN-Kernel seal verification failed', 'warning');
+          } else {
+            setRnSealState('unverified');
+          }
+        }
+      )
+      .catch((err: unknown) => {
+        if (controller.signal.aborted) return;
+        if (err instanceof Error && err.name === 'AbortError') return;
+        setRnSealState('unverified');
+      });
+  };
+
   useEffect(() => {
     return () => {
       falsifyAbortRef.current?.abort();
@@ -2045,6 +2309,8 @@ export function DarwinImmunePanel() {
       shadowAbortRef.current?.abort();
       ontarioAbortRef.current?.abort();
       ontarioValidateAbortRef.current?.abort();
+      rnAbortRef.current?.abort();
+      rnSealAbortRef.current?.abort();
       if (copyTimerRef.current) {
         clearTimeout(copyTimerRef.current);
       }
@@ -2987,6 +3253,27 @@ export function DarwinImmunePanel() {
           <span className="break-words text-left">Ontario Rails (Wealthsimple + IBKR)</span>
           <span className="text-[9px] uppercase tracking-[0.14em] px-1.5 py-0.5 rounded border border-purple-400/40 bg-purple-500/15 text-purple-200 shrink-0">
             CA-ON
+          </span>
+        </button>
+
+        <button
+          id="darwin-tab-rn-kernel"
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'rn-kernel'}
+          aria-controls="darwin-tabpanel-rn-kernel"
+          data-testid="tab-rn-kernel"
+          onClick={() => setActiveTab('rn-kernel')}
+          className={`mono text-xs font-semibold px-3.5 py-2 rounded-lg border transition-all motion-reduce:transition-none inline-flex items-center gap-2 ${FOCUS_RING_CLASS} ${
+            activeTab === 'rn-kernel'
+              ? 'border-fuchsia-400/75 bg-fuchsia-500/20 text-white shadow-[0_0_18px_-6px_rgba(217,70,239,0.75)]'
+              : 'border-white/10 bg-black/35 text-gray-300 hover:border-fuchsia-400/45 hover:text-white'
+          }`}
+        >
+          <FlaskConical className="w-3.5 h-3.5 text-fuchsia-300 shrink-0" aria-hidden="true" />
+          <span>RN-Kernel</span>
+          <span className="text-[9px] uppercase tracking-[0.14em] px-1.5 py-0.5 rounded border border-fuchsia-400/40 bg-fuchsia-500/15 text-fuchsia-200 shrink-0">
+            v0.1
           </span>
         </button>
       </div>
@@ -4600,6 +4887,396 @@ export function DarwinImmunePanel() {
                   {ontarioReport.dualLock.lockB.gate}:{' '}
                   {ontarioReport.dualLock.lockB.passed ? 'PASS' : 'FAIL'}) · provesByteCommitmentOnly:
                   true · {ontarioReport.complianceMetadata.regulatoryFramework.join(' | ')}
+                </p>
+              </div>
+            </>
+          )}
+        </div>
+      ) : activeTab === 'rn-kernel' ? (
+        <div
+          id="darwin-tabpanel-rn-kernel"
+          role="tabpanel"
+          aria-labelledby="darwin-tab-rn-kernel"
+          data-testid="rn-kernel-panel"
+          className="space-y-4 min-w-0"
+        >
+          {/* RN-Kernel Header */}
+          <div
+            className="rounded-xl p-4 border space-y-3 min-w-0"
+            style={{
+              background:
+                'linear-gradient(135deg, rgba(192, 132, 252, 0.12) 0%, rgba(16, 17, 27, 0.94) 55%, rgba(217, 70, 239, 0.12) 100%)',
+              borderColor: 'rgba(217, 70, 239, 0.3)',
+            }}
+          >
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="mono text-[10px] uppercase tracking-[0.2em] text-fuchsia-200 break-words">
+                  Range-Nullspace Proof-Carrying Kernel · rn_kernel.report.v0.1 · GET /api/v1/darwin/rn-kernel
+                </p>
+                <h4 className="text-base font-semibold text-gray-100 mt-0.5 break-words">
+                  RN-Kernel Identifiability &amp; Nullspace Gate
+                </h4>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {rnReport && (
+                  <span
+                    data-testid="rn-kernel-verdict-badge"
+                    className={`mono text-[10px] font-semibold uppercase tracking-[0.14em] px-2.5 py-1 rounded-full border ${rnVerdictBadgeClass(
+                      rnReport.actionVerdict
+                    )}`}
+                  >
+                    {rnReport.actionVerdict}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  data-testid="rn-kernel-verify-seal-btn"
+                  onClick={handleVerifyRnSeal}
+                  disabled={!rnReport || rnSealState === 'pending'}
+                  className={`mono text-[11px] font-semibold px-3 py-1.5 rounded-lg border border-emerald-400/50 bg-emerald-500/20 text-emerald-100 hover:bg-emerald-500/30 disabled:opacity-50 transition-colors motion-reduce:transition-none inline-flex items-center gap-1.5 ${FOCUS_RING_CLASS}`}
+                >
+                  <KeyRound className="w-3.5 h-3.5 text-emerald-200" aria-hidden="true" />
+                  <span>{rnSealState === 'pending' ? 'Verifying...' : 'Verify Seal'}</span>
+                </button>
+                <button
+                  type="button"
+                  data-testid="rn-kernel-refresh-btn"
+                  onClick={() => fetchRnKernelSnapshot(rnScenarioId, true)}
+                  disabled={rnLoading || rnRefreshing}
+                  className={`mono text-[11px] font-semibold px-3 py-1.5 rounded-lg border border-fuchsia-400/50 bg-fuchsia-500/20 text-fuchsia-100 hover:bg-fuchsia-500/30 disabled:opacity-50 transition-colors motion-reduce:transition-none inline-flex items-center gap-1.5 ${FOCUS_RING_CLASS}`}
+                >
+                  <RefreshCw
+                    className={`w-3.5 h-3.5 ${rnLoading || rnRefreshing ? 'animate-spin motion-reduce:animate-none' : ''}`}
+                    aria-hidden="true"
+                  />
+                  <span>{rnRefreshing ? 'Refreshing...' : 'Refresh'}</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Scenario Selector */}
+            <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="RN-Kernel scenarios">
+              {RN_KERNEL_SCENARIO_OPTIONS.map((opt) => {
+                const selected = rnScenarioId === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    data-testid={`rn-scenario-${opt.id}`}
+                    aria-pressed={selected}
+                    onClick={() => setRnScenarioId(opt.id)}
+                    className={`mono text-[11px] px-2.5 py-1.5 rounded-lg border transition-colors motion-reduce:transition-none ${FOCUS_RING_CLASS} ${
+                      selected
+                        ? 'border-fuchsia-400/80 bg-fuchsia-500/25 text-white shadow-[0_0_14px_-5px_rgba(217,70,239,0.8)]'
+                        : 'border-white/10 bg-black/35 text-gray-300 hover:border-fuchsia-400/45 hover:text-white'
+                    }`}
+                  >
+                    {opt.shortLabel}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 mono text-[10px]">
+              <span className="px-2.5 py-1 rounded-md border border-amber-400/40 bg-amber-500/12 text-amber-200 uppercase tracking-[0.14em]">
+                DRY RUN // PAPER ONLY // 0 ORDERS
+              </span>
+              <span
+                data-testid="rn-kernel-seal-badge"
+                className={`px-2.5 py-1 rounded-full border inline-flex items-center gap-1 ${
+                  rnSealState === 'verified'
+                    ? 'border-emerald-400/45 bg-emerald-500/15 text-emerald-200'
+                    : rnSealState === 'failed'
+                      ? 'border-rose-400/45 bg-rose-500/15 text-rose-200'
+                      : 'border-purple-400/35 bg-purple-500/12 text-purple-200'
+                }`}
+              >
+                <ShieldCheck className="w-3 h-3" aria-hidden="true" />
+                <span>
+                  {rnSealState === 'verified'
+                    ? `Ed25519 Verified (${rnReport?.seal.receiptId.slice(0, 8) ?? ''})`
+                    : rnSealState === 'failed'
+                      ? 'Ed25519 Verify Failed'
+                      : rnSealState === 'pending'
+                        ? 'Ed25519 Verifying...'
+                        : rnSealState === 'unverified'
+                          ? 'Seal Unverified'
+                          : 'Ed25519 + ML-DSA-65 Reserved'}
+                </span>
+              </span>
+            </div>
+          </div>
+
+          {rnError && (
+            <div
+              role="alert"
+              className="rounded-lg px-3.5 py-2.5 border border-rose-400/45 bg-rose-500/15 text-xs text-rose-200"
+            >
+              {rnError}
+            </div>
+          )}
+
+          {rnLoading && !rnReport ? (
+            <div className="rounded-xl p-6 border border-white/10 bg-black/40 mono text-xs text-gray-400 text-center">
+              Computing range-nullspace decomposition and Ed25519 receipt...
+            </div>
+          ) : null}
+
+          {rnReport && (
+            <>
+              {/* Horizontal EER vs PFR Split Bar */}
+              <div
+                data-testid="rn-kernel-eer-pfr-bar"
+                className="rounded-xl p-4 border space-y-2.5"
+                style={{
+                  background: 'rgba(10, 11, 18, 0.88)',
+                  borderColor: 'rgba(255, 255, 255, 0.08)',
+                }}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2 mono text-[11px]">
+                  <span className="uppercase tracking-[0.16em] text-gray-300">
+                    EER vs PFR Subspace Energy Split ({rnReport.rank}/{rnReport.dimensions.stateDim} measured)
+                  </span>
+                  <span className="tabular-nums text-gray-400">
+                    EER <strong className="text-emerald-300">{(rnReport.eer * 100).toFixed(1)}%</strong> · PFR{' '}
+                    <strong className="text-amber-300">{(rnReport.pfr * 100).toFixed(1)}%</strong> · Sum{' '}
+                    {(rnReport.eer + rnReport.pfr).toFixed(6)}
+                  </span>
+                </div>
+                <div className="h-6 w-full rounded-lg overflow-hidden border border-white/10 flex bg-black/50">
+                  <div
+                    className="h-full bg-gradient-to-r from-emerald-500/80 to-emerald-400/70 flex items-center justify-center mono text-[10px] font-bold text-black transition-all motion-reduce:transition-none overflow-hidden whitespace-nowrap"
+                    style={{ width: `${Math.max(0, Math.min(100, rnReport.eer * 100))}%` }}
+                  >
+                    {rnReport.eer >= 0.16 ? `EVIDENCED ${(rnReport.eer * 100).toFixed(0)}%` : ''}
+                  </div>
+                  <div
+                    className="h-full bg-gradient-to-r from-amber-500/75 to-rose-500/75 flex items-center justify-center mono text-[10px] font-bold text-black transition-all motion-reduce:transition-none overflow-hidden whitespace-nowrap"
+                    style={{ width: `${Math.max(0, Math.min(100, rnReport.pfr * 100))}%` }}
+                  >
+                    {rnReport.pfr >= 0.16 ? `PRIOR-INFERRED ${(rnReport.pfr * 100).toFixed(0)}%` : ''}
+                  </div>
+                </div>
+                <p className="text-xs text-gray-400 leading-relaxed">{rnReport.description}</p>
+              </div>
+
+              {/* KPI Strip: DFS / nullity / cond / PSD W2 / chi2_red */}
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
+                <div className="rounded-lg p-3 border border-white/10 bg-black/45">
+                  <p className="mono text-[10px] uppercase text-gray-400">DFS</p>
+                  <p className="mono text-sm font-bold text-emerald-300 mt-1 tabular-nums">
+                    {rnReport.dfs.toFixed(2)}
+                  </p>
+                  <p className="mono text-[9px] text-gray-400 tabular-nums mt-0.5">
+                    Bayes share {(rnReport.bayesianPrecisionShare * 100).toFixed(1)}%
+                  </p>
+                </div>
+                <div className="rounded-lg p-3 border border-white/10 bg-black/45">
+                  <p className="mono text-[10px] uppercase text-gray-400">Nullity</p>
+                  <p
+                    className={`mono text-sm font-bold mt-1 tabular-nums ${
+                      rnReport.nullity > 0 ? 'text-amber-300' : 'text-emerald-300'
+                    }`}
+                  >
+                    {rnReport.nullity} / {rnReport.dimensions.stateDim}
+                  </p>
+                  <p className="mono text-[9px] text-gray-400 tabular-nums mt-0.5">
+                    rank {rnReport.rank} (ker J)
+                  </p>
+                </div>
+                <div className="rounded-lg p-3 border border-white/10 bg-black/45">
+                  <p className="mono text-[10px] uppercase text-gray-400">Cond</p>
+                  <p className="mono text-sm font-bold text-sky-300 mt-1 tabular-nums">
+                    {rnReport.conditionNumber !== null ? rnReport.conditionNumber.toFixed(2) : 'INF'}
+                  </p>
+                  <p className="mono text-[9px] text-gray-400 tabular-nums mt-0.5">
+                    range singular ratio
+                  </p>
+                </div>
+                <div className="rounded-lg p-3 border border-white/10 bg-black/45">
+                  <p className="mono text-[10px] uppercase text-gray-400">PSD W2</p>
+                  <p
+                    className={`mono text-sm font-bold mt-1 tabular-nums ${
+                      rnReport.psdW2 > 0.5 ? 'text-amber-300' : 'text-emerald-300'
+                    }`}
+                  >
+                    {rnReport.psdW2.toFixed(3)}
+                  </p>
+                  <p className="mono text-[9px] text-gray-400 tabular-nums mt-0.5">
+                    2-prior posterior shift
+                  </p>
+                </div>
+                <div className="rounded-lg p-3 border border-white/10 bg-black/45">
+                  <p className="mono text-[10px] uppercase text-gray-400">chi2_red</p>
+                  <p
+                    className={`mono text-sm font-bold mt-1 tabular-nums ${
+                      rnReport.anomalyAnchor.triggered ? 'text-rose-300' : 'text-emerald-300'
+                    }`}
+                  >
+                    {rnReport.chi2Red.toFixed(2)}
+                  </p>
+                  <p className="mono text-[9px] text-gray-400 tabular-nums mt-0.5">
+                    max |z| {rnReport.anomalyAnchor.maxAbsZ.toFixed(2)}
+                  </p>
+                </div>
+              </div>
+
+              {/* Anomaly Anchor Banner */}
+              <div
+                data-testid="rn-kernel-anomaly-banner"
+                className={`rounded-lg px-3.5 py-2.5 border flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs ${
+                  rnReport.anomalyAnchor.triggered
+                    ? 'border-rose-400/55 bg-rose-500/15 text-rose-100'
+                    : 'border-emerald-400/35 bg-emerald-500/10 text-emerald-100'
+                }`}
+              >
+                <div className="flex items-start sm:items-center gap-2 min-w-0">
+                  {rnReport.anomalyAnchor.triggered ? (
+                    <ShieldAlert className="w-4 h-4 text-rose-300 shrink-0 mt-0.5 sm:mt-0" aria-hidden="true" />
+                  ) : (
+                    <ShieldCheck className="w-4 h-4 text-emerald-300 shrink-0 mt-0.5 sm:mt-0" aria-hidden="true" />
+                  )}
+                  <span className="mono text-[11px] break-words">
+                    {rnReport.anomalyAnchor.triggered
+                      ? `ANOMALY ANCHOR TRIGGERED · ANTI-PRIOR-HEALING LOCKED · Flagged: ${rnReport.anomalyAnchor.flaggedLabels.join(', ') || 'residual chi2 breach'}`
+                      : `Anomaly Anchor Clear · anti-prior-healing armed (chi2_red ${rnReport.chi2Red.toFixed(2)} < ${rnReport.anomalyAnchor.chi2Threshold.toFixed(2)}, max |z| ${rnReport.anomalyAnchor.maxAbsZ.toFixed(2)} < ${rnReport.anomalyAnchor.zThreshold.toFixed(2)})`}
+                  </span>
+                </div>
+                <span className="mono text-[10px] uppercase tracking-[0.12em] shrink-0">
+                  {rnReport.anomalyAnchor.antiPriorHealingLocked ? 'LOCK: ON' : 'LOCK: ARMED'}
+                </span>
+              </div>
+
+              {/* Hideability rho(v) Table + Active Nullspace Collapse Planner */}
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                {/* Hideability Table */}
+                <div
+                  data-testid="rn-kernel-hideability-table"
+                  className="rounded-xl p-4 border space-y-2.5 min-w-0"
+                  style={{
+                    background: 'rgba(10, 11, 18, 0.85)',
+                    borderColor: 'rgba(255, 255, 255, 0.08)',
+                  }}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="mono text-[10px] uppercase tracking-[0.18em] text-gray-300">
+                      Hideability rho(v) Table
+                    </p>
+                    <span className="mono text-[10px] text-gray-400 tabular-nums">
+                      {rnReport.hideableCount} hideable · {rnReport.evidencedCount} evidenced
+                    </span>
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left border-collapse mono text-[11px]">
+                      <thead>
+                        <tr className="border-b border-white/10 text-[10px] uppercase text-gray-400">
+                          <th className="py-1.5 pr-2">Direction</th>
+                          <th className="py-1.5 px-2 text-right">rho(v)</th>
+                          <th className="py-1.5 px-2 text-right">Null</th>
+                          <th className="py-1.5 pl-2 text-right">Class</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {rnReport.hideabilityScores.map((entry) => (
+                          <tr key={entry.id} className="border-b border-white/5 last:border-b-0">
+                            <td className="py-2 pr-2 text-gray-200">{entry.label}</td>
+                            <td className="py-2 px-2 text-right tabular-nums text-gray-100">
+                              {entry.rho.toFixed(3)}
+                            </td>
+                            <td className="py-2 px-2 text-right tabular-nums text-gray-400">
+                              {entry.nullspaceEnergy.toFixed(3)}
+                            </td>
+                            <td className="py-2 pl-2 text-right">
+                              <span
+                                className={`inline-block text-[9px] px-1.5 py-0.5 rounded border whitespace-nowrap ${rnHideabilityBadgeClass(
+                                  entry.classification
+                                )}`}
+                              >
+                                {entry.classification}
+                              </span>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+
+                {/* Active Nullspace Collapse Planner */}
+                <div
+                  data-testid="rn-kernel-planner-card"
+                  className="rounded-xl p-4 border space-y-2.5 min-w-0"
+                  style={{
+                    background: 'rgba(10, 11, 18, 0.85)',
+                    borderColor: 'rgba(255, 255, 255, 0.08)',
+                  }}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="mono text-[10px] uppercase tracking-[0.18em] text-fuchsia-200">
+                      Active Nullspace Collapse Planner (next_orthogonal_sensor)
+                    </p>
+                  </div>
+
+                  {rnReport.nextOrthogonalSensor ? (
+                    <>
+                      <div className="rounded-lg p-3 border border-fuchsia-400/40 bg-fuchsia-500/12 space-y-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="mono text-xs font-semibold text-white">
+                            {rnReport.nextOrthogonalSensor.label}
+                          </span>
+                          <span className="mono text-[10px] px-2 py-0.5 rounded-full border border-emerald-400/45 bg-emerald-500/15 text-emerald-200 shrink-0 tabular-nums">
+                            +{rnReport.nextOrthogonalSensor.deltaLogdet.toFixed(2)} nats
+                          </span>
+                        </div>
+                        <p className="mono text-[10px] text-fuchsia-100 tabular-nums">
+                          {rnReport.nextOrthogonalSensor.gainPer1kUsd.toFixed(2)} nats/$1K · Cost{' '}
+                          {formatUsd(rnReport.nextOrthogonalSensor.costUsd)} · Overlap ker(J){' '}
+                          {(rnReport.nextOrthogonalSensor.nullspaceOverlap * 100).toFixed(0)}% · Rank +
+                          {rnReport.nextOrthogonalSensor.projectedRankGain}
+                        </p>
+                        <p className="text-xs text-gray-300 leading-relaxed">
+                          {rnReport.nextOrthogonalSensor.rationale}
+                        </p>
+                      </div>
+
+                      {rnReport.candidateRankings.length > 1 && (
+                        <div className="space-y-1.5 pt-1">
+                          {rnReport.candidateRankings.slice(1).map((cand) => (
+                            <div
+                              key={cand.id}
+                              className="rounded-md px-2.5 py-2 border border-white/10 bg-black/35 flex flex-wrap items-center justify-between gap-2 mono text-[10px]"
+                            >
+                              <span className="text-gray-300">{cand.label}</span>
+                              <span className="text-gray-400 tabular-nums">
+                                +{cand.deltaLogdet.toFixed(2)} nats · {cand.gainPer1kUsd.toFixed(2)}/$1K ·{' '}
+                                {formatUsd(cand.costUsd)}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </>
+                  ) : (
+                    <p className="mono text-xs text-gray-400">No candidate sensors supplied.</p>
+                  )}
+                </div>
+              </div>
+
+              {/* Footer Scope & Summary */}
+              <div
+                className="rounded-lg px-3.5 py-2.5 border space-y-1.5 text-xs text-gray-300"
+                style={{
+                  background: 'rgba(5, 5, 8, 0.65)',
+                  borderColor: 'rgba(255, 255, 255, 0.08)',
+                }}
+              >
+                <p>{rnReport.summary}</p>
+                <p className="mono text-[10px] text-gray-400 break-all">
+                  schema: {rnReport.schemaVersion} · dryRun: true · paperTradingOnly: true · ordersPlaced: 0 ·
+                  provesByteCommitmentOnly: true · pqcReservedAlg: {rnReport.pqcReservedAlg} · sha256:{' '}
+                  {rnReport.sha256Digest.slice(0, 16)}...
                 </p>
               </div>
             </>

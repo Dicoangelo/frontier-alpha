@@ -40,6 +40,13 @@ import {
   type TomographyRequest,
 } from '../cvrf/SilentCollapseTomography.js';
 import {
+  RN_KERNEL_SCHEMA_VERSION,
+  RnKernelValidationError,
+  getRnKernelDemoSnapshot,
+  runRnKernelAudit,
+  type RnKernelAuditRequest,
+} from '../cvrf/RangeNullspaceKernel.js';
+import {
   SPECTRAL_RADAR_SPEC_VERSION,
   SpectralValidationError,
   getSpectralRadarSnapshot,
@@ -924,6 +931,94 @@ export async function darwinRoutes(fastify: FastifyInstance, opts: RouteContext)
           pqcReservedAlg: 'ML-DSA-65',
         } as APIResponse<unknown>['meta'],
       };
+    }
+  );
+
+  // GET /api/v1/darwin/rn-kernel?scenario=single_sensor_nullspace
+  fastify.get<{
+    Querystring: { scenario?: string };
+    Reply: APIResponse<unknown>;
+  }>(
+    '/api/v1/darwin/rn-kernel',
+    { preHandler: publicRateLimit },
+    async (request) => {
+      const start = Date.now();
+      const snapshot = getRnKernelDemoSnapshot(request.query.scenario);
+      return {
+        success: true,
+        data: snapshot,
+        meta: {
+          timestamp: new Date(),
+          requestId: request.id,
+          latencyMs: Date.now() - start,
+          paperTradingOnly: true,
+          ordersPlaced: 0,
+          provesByteCommitmentOnly: true,
+          pqcReservedAlg: 'ML-DSA-65',
+          schemaVersion: RN_KERNEL_SCHEMA_VERSION,
+        } as APIResponse<unknown>['meta'],
+      };
+    }
+  );
+
+  // POST /api/v1/darwin/rn-kernel/audit
+  fastify.post<{
+    Body: RnKernelAuditRequest | undefined;
+    Reply: APIResponse<unknown>;
+  }>(
+    '/api/v1/darwin/rn-kernel/audit',
+    { preHandler: publicRateLimit },
+    async (request, reply) => {
+      const start = Date.now();
+      const body =
+        request.body && typeof request.body === 'object' && !Array.isArray(request.body)
+          ? request.body
+          : null;
+      if (!body) {
+        return reply.status(400).send({
+          success: false,
+          error: {
+            code: 'VALIDATION_ERROR',
+            message: 'Request body must be a JSON object',
+          },
+        });
+      }
+
+      try {
+        const report = runRnKernelAudit(body);
+        return {
+          success: true,
+          data: report,
+          meta: {
+            timestamp: new Date(),
+            requestId: request.id,
+            latencyMs: Date.now() - start,
+            paperTradingOnly: true,
+            ordersPlaced: 0,
+            provesByteCommitmentOnly: true,
+            pqcReservedAlg: 'ML-DSA-65',
+            schemaVersion: RN_KERNEL_SCHEMA_VERSION,
+          } as APIResponse<unknown>['meta'],
+        };
+      } catch (err) {
+        if (err instanceof RnKernelValidationError) {
+          return reply.status(400).send({
+            success: false,
+            error: {
+              code: 'VALIDATION_ERROR',
+              message: err.message,
+            },
+          });
+        }
+        logger.error({ err }, 'Darwin RN-Kernel audit POST failed');
+        return reply.status(500).send({
+          success: false,
+          error: {
+            code: 'INTERNAL_ERROR',
+            message: 'Failed to execute RN-Kernel audit',
+          },
+        });
+      }
     }
   );
 }

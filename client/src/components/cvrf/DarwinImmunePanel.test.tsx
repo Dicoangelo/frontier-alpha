@@ -7,6 +7,7 @@ import {
   type DarwinRegimePayload,
   type OntarioRailsSnapshotReport,
   type OntarioValidatedTicketReport,
+  type RnKernelApiReport,
   type ShadowLedgerReport,
   type SpectralRadarApiReport,
 } from './DarwinImmunePanel';
@@ -2405,5 +2406,196 @@ describe('DarwinImmunePanel', () => {
       });
       queryClient.clear();
     }
+  });
+
+  it('switches to RN-Kernel tab, renders EER/PFR, hideability, anomaly banner, planner, and verifies Ed25519 seal', async () => {
+    const makeRnMock = (
+      scenarioId:
+        | 'single_sensor_nullspace'
+        | 'joint_nullspace_collapse'
+        | 'prior_healing_anomaly'
+        | 'l2_orderbook_nullspace'
+    ): RnKernelApiReport => {
+      const isAnom = scenarioId === 'prior_healing_anomaly';
+      const isL2 = scenarioId === 'l2_orderbook_nullspace';
+      const isJoint = scenarioId === 'joint_nullspace_collapse';
+      const eer = isJoint ? 1 : 0.5;
+      const pfr = isJoint ? 0 : 0.5;
+      const stateDim = isL2 ? 6 : 4;
+      const rank = isJoint ? 4 : isL2 ? 3 : 2;
+      const nullity = stateDim - rank;
+      const verdict = isAnom
+        ? 'ESCALATE_ANOMALY'
+        : isJoint
+          ? 'ALLOW'
+          : 'QUARANTINE_NULLSPACE';
+
+      return {
+        schemaVersion: 'rn_kernel.report.v0.1',
+        engine: 'frontier-alpha-rn-kernel-v0.1',
+        scenarioId,
+        scenarioLabel: scenarioId,
+        description: `Mock scenario ${scenarioId}`,
+        dryRun: true,
+        paperTradingOnly: true,
+        ordersPlaced: 0,
+        provesByteCommitmentOnly: true,
+        pqcReservedAlg: 'ML-DSA-65',
+        actionVerdict: verdict,
+        verdictReasons: [],
+        summary: `Summary for ${scenarioId}`,
+        dimensions: { stateDim, sensorCount: isJoint ? 2 : 1, totalObsDim: 4, candidateCount: 2 },
+        featureNames: isL2
+          ? ['mid_edge_bps', 'spread_bps', 'l2_depth_imbalance', 'queue_position', 'metaorder_flow', 'iceberg_refill_rate']
+          : ['signal_x0', 'signal_x1', 'latent_x2', 'latent_x3'],
+        eer,
+        pfr,
+        eerMode: 'isotropic_subspace',
+        rank,
+        nullity,
+        conditionNumber: 1.0,
+        hessianConditionNumber: 1.0,
+        dfs: isJoint ? 3.76 : 1.88,
+        bayesianPrecisionShare: 0.94,
+        chi2Red: isAnom ? 22.0 : 0.05,
+        psdW2: isJoint ? 0.14 : 2.41,
+        psdMeanShiftNorm: isJoint ? 0.14 : 2.41,
+        psdBuresCovTerm: 0,
+        sensorRanks: [{ id: 's1', label: 'Sensor 1', obsDim: 2, rank: 2, nullity: 2 }],
+        hideabilityScores: isL2
+          ? [
+              { id: 'mid_edge_bps', label: 'mid_edge_bps', vector: [1, 0, 0, 0, 0, 0], rho: 1, nullspaceEnergy: 0, classification: 'EVIDENCED' },
+              { id: 'queue_position', label: 'queue_position', vector: [0, 0, 0, 1, 0, 0], rho: 0, nullspaceEnergy: 1, classification: 'HIDEABLE_IN_NULLSPACE' },
+            ]
+          : [
+              { id: 'signal_x0', label: 'signal_x0', vector: [1, 0, 0, 0], rho: 1, nullspaceEnergy: 0, classification: 'EVIDENCED' },
+              { id: 'latent_x2', label: 'latent_x2', vector: [0, 0, 1, 0], rho: isJoint ? 1 : 0, nullspaceEnergy: isJoint ? 0 : 1, classification: isJoint ? 'EVIDENCED' : 'HIDEABLE_IN_NULLSPACE' },
+            ],
+        hideableCount: isJoint ? 0 : 1,
+        weaklyObservableCount: 0,
+        evidencedCount: isJoint ? 2 : 1,
+        anomalyAnchor: {
+          triggered: isAnom,
+          chi2Stat: isAnom ? 44 : 0.1,
+          dof: 2,
+          chi2Red: isAnom ? 22.0 : 0.05,
+          maxAbsZ: isAnom ? 3.76 : 0.09,
+          chi2Threshold: 2.5,
+          zThreshold: 3.0,
+          antiPriorHealingLocked: isAnom,
+          flaggedIndices: isAnom ? [0, 4] : [],
+          flaggedLabels: isAnom ? ['primary_feed[0]', 'independent_anchor[0]'] : [],
+          hasObservations: true,
+        },
+        nextOrthogonalSensor: isL2
+          ? {
+              id: 'l3_mbo_trade_tape',
+              label: 'L3 Message-by-Order + Signed Trade Tape',
+              costUsd: 400,
+              deltaLogdet: 8.5,
+              gainPerUsd: 0.02125,
+              gainPer1kUsd: 21.25,
+              nullspaceOverlap: 1,
+              projectedRankGain: 3,
+              rationale: 'Directly spans hidden queue position and metaorder flow.',
+            }
+          : {
+              id: 'sensor_b_orthogonal',
+              label: 'Sensor B Orthogonal (x2, x3)',
+              costUsd: 150,
+              deltaLogdet: 5.66,
+              gainPerUsd: 0.0377,
+              gainPer1kUsd: 37.7,
+              nullspaceOverlap: 1,
+              projectedRankGain: 2,
+              rationale: 'Collapses nullspace.',
+            },
+        candidateRankings: [],
+        sha256Digest: 'abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789',
+        evaluatedAt: '2026-12-20T05:00:00Z',
+        seal: {
+          sealId: 'rn-seal-12345678',
+          receiptId: 'rn-seal-12345678',
+          subjectType: 'rn_kernel_report',
+          issuedAt: '2026-12-20T05:00:00Z',
+          sealedAt: '2026-12-20T05:00:00Z',
+          subjectHash: 'hash1234',
+          payloadHash: 'hash1234',
+          algorithm: 'Ed25519',
+          publicKey: 'pk-rn',
+          signature: 'sig-rn',
+          keyMode: 'persistent',
+          pqcReservedAlg: 'ML-DSA-65',
+        },
+      };
+    };
+
+    const prevImpl = fetchMock.getMockImplementation();
+    fetchMock.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes('/api/v1/darwin/rn-kernel')) {
+        const parsed = new URL(url, 'https://frontier-alpha.local');
+        const scenario = (parsed.searchParams.get('scenario') ?? 'single_sensor_nullspace') as
+          | 'single_sensor_nullspace'
+          | 'joint_nullspace_collapse'
+          | 'prior_healing_anomaly'
+          | 'l2_orderbook_nullspace';
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ success: true, data: makeRnMock(scenario) }),
+        } as Response;
+      }
+      if (url.includes('/api/v1/seal/verify')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            success: true,
+            data: { valid: true, signedByThisServer: true },
+          }),
+        } as Response;
+      }
+      return prevImpl ? prevImpl(input, init) : ({ ok: false, status: 404, json: async () => ({}) } as Response);
+    });
+
+    const { container } = render(<DarwinImmunePanel />);
+    const rnTab = await screen.findByTestId('tab-rn-kernel');
+    fireEvent.click(rnTab);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('rn-kernel-panel')).toBeInTheDocument();
+      expect(screen.getByTestId('rn-kernel-verdict-badge')).toHaveTextContent('QUARANTINE_NULLSPACE');
+    });
+
+    expect(screen.getByTestId('rn-kernel-eer-pfr-bar')).toHaveTextContent('EVIDENCED');
+    expect(screen.getByTestId('rn-kernel-eer-pfr-bar')).toHaveTextContent('PRIOR-INFERRED');
+    expect(screen.getByTestId('rn-kernel-hideability-table')).toHaveTextContent('HIDEABLE_IN_NULLSPACE');
+    expect(screen.getByTestId('rn-kernel-planner-card')).toHaveTextContent('Sensor B Orthogonal');
+
+    // Verify Seal button hits /api/v1/seal/verify
+    fireEvent.click(screen.getByTestId('rn-kernel-verify-seal-btn'));
+    await waitFor(() => {
+      expect(screen.getByTestId('rn-kernel-seal-badge')).toHaveTextContent('Ed25519 Verified');
+    });
+
+    // Switch to L2->L3 Orderbook Nullspace
+    fireEvent.click(screen.getByTestId('rn-scenario-l2_orderbook_nullspace'));
+    await waitFor(() => {
+      expect(screen.getByTestId('rn-kernel-planner-card')).toHaveTextContent(
+        'L3 Message-by-Order + Signed Trade Tape'
+      );
+      expect(screen.getByTestId('rn-kernel-hideability-table')).toHaveTextContent('queue_position');
+    });
+
+    // Switch to Prior Healing Anomaly
+    fireEvent.click(screen.getByTestId('rn-scenario-prior_healing_anomaly'));
+    await waitFor(() => {
+      expect(screen.getByTestId('rn-kernel-verdict-badge')).toHaveTextContent('ESCALATE_ANOMALY');
+      expect(screen.getByTestId('rn-kernel-anomaly-banner')).toHaveTextContent('ANTI-PRIOR-HEALING LOCKED');
+    });
+
+    expect(container.textContent ?? '').not.toContain('\u2014');
+    expect(container.textContent ?? '').not.toContain('\u2013');
   });
 });

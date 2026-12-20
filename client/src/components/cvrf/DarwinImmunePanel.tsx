@@ -383,6 +383,104 @@ export interface ShadowLedgerApiMeta {
   pqcReservedAlg?: string;
 }
 
+export type SpectralRadarPresetId =
+  | 'ai_stack_contagion'
+  | 'orthogonal_balanced'
+  | 'rank1_collapse';
+
+export type SpectralRadarVerdict =
+  | 'HEALTHY'
+  | 'WATCH'
+  | 'CONTAGION_WARNING'
+  | 'RANK1_COLLAPSE';
+
+export interface SpectralRadarApiReport {
+  engine: string;
+  specVersion: string;
+  presetId: SpectralRadarPresetId | 'custom' | string;
+  presetLabel: string;
+  dryRun: true;
+  paperTradingOnly: true;
+  provesByteCommitmentOnly: true;
+  verdict: SpectralRadarVerdict | string;
+  summary: string;
+  dimensions: {
+    observations: number;
+    factors: number;
+    aspectRatioQ: number;
+    matrixMode: 'correlation' | 'covariance' | string;
+  };
+  spectralMetrics: {
+    eRank: number;
+    normalizedEffectiveDim: number;
+    principalShare: number;
+    spectralConcentration: number;
+    cSpec: number;
+    cSpecMax: number;
+    meanAbsCorrelation: number;
+    bulkNoiseSigma2: number;
+    mpLambdaMinus: number;
+    mpLambdaPlus: number;
+    lambda1: number;
+    mpExcursionRatio: number;
+    spikesAboveBulk: number;
+    eigenvalues: number[];
+    spectrum: Array<{
+      index: number;
+      eigenvalue: number;
+      explainedVariancePct: number;
+      aboveMarchenkoPastur: boolean;
+      loadingTopFactor: string;
+      loadingTopAbsWeight: number;
+    }>;
+  };
+  rmsSpreadIllusion: {
+    currentRmsVolPct: number;
+    baselineRmsVolPct: number;
+    scalarVolRatio: number;
+    scalarVolNearBaseline: boolean;
+    spectralStressHigh: boolean;
+    rmsSpreadIllusionDetected: boolean;
+    volSpikeObserved: boolean;
+    leadTimeBarsBeforeVolSpike: number;
+    rollingWindow: number;
+  };
+  rankPerDollar: Array<{
+    factor: string;
+    family: string;
+    allocationUsd: number;
+    weightPct: number;
+    eRankWithout: number;
+    marginalEffectiveRank: number;
+    rankPerDollar: number;
+    rankPer100kUsd: number;
+    pruneCandidate: boolean;
+  }>;
+  pruneCandidates: Array<{
+    factor: string;
+    family: string;
+    marginalEffectiveRank: number;
+    rankPer100kUsd: number;
+  }>;
+  sha256Digest: string;
+  evaluatedAt: string;
+  seal: {
+    sealId: string;
+    receiptId: string;
+    subjectType: string;
+    issuedAt: string;
+    sealedAt: string;
+    subjectHash: string;
+    payloadHash: string;
+    algorithm: string;
+    publicKey: string;
+    signature: string;
+    keyMode?: 'persistent' | 'ephemeral' | string;
+  };
+}
+
+type SpectralSealVerifyState = 'pending' | 'verified' | 'failed' | 'unverified';
+
 type PanelViewTab = 'overview' | 'shadow-ledger';
 type FalsificationPresetId = 'dead-salmon' | 'crowded-clone' | 'orthogonal-alpha';
 type GlossaryTermId = 'har-rv' | 'kim-jo-bn' | 'bh-fdr' | 'crowding-r0';
@@ -556,6 +654,201 @@ function tomographyVerdictBadgeClass(verdict: string): string {
     default:
       return 'border-white/15 bg-white/10 text-gray-200';
   }
+}
+
+const SPECTRAL_RADAR_PRESETS: ReadonlyArray<{
+  id: SpectralRadarPresetId;
+  shortLabel: string;
+  hint: string;
+}> = [
+  {
+    id: 'ai_stack_contagion',
+    shortLabel: 'AI Stack Contagion',
+    hint: '3 synchronizing AI power factors plus moderate macro factor and orthogonal gold hedge at steady RMS vol.',
+  },
+  {
+    id: 'orthogonal_balanced',
+    shortLabel: 'Orthogonal Balanced',
+    hint: '5 independent factor streams staying inside the Marchenko-Pastur bulk edge with near-zero C_spec.',
+  },
+  {
+    id: 'rank1_collapse',
+    shortLabel: 'Rank-1 Collapse',
+    hint: 'Hidden rank-1 crowding across all factor families while scalar volatility remains near baseline.',
+  },
+];
+
+function spectralVerdictBadgeClass(verdict: string): string {
+  switch (verdict) {
+    case 'HEALTHY':
+      return 'border-emerald-400/45 bg-emerald-500/15 text-emerald-200';
+    case 'WATCH':
+      return 'border-sky-400/45 bg-sky-500/15 text-sky-200';
+    case 'CONTAGION_WARNING':
+      return 'border-amber-400/45 bg-amber-500/15 text-amber-200';
+    case 'RANK1_COLLAPSE':
+      return 'border-rose-400/45 bg-rose-500/15 text-rose-200';
+    default:
+      return 'border-white/15 bg-white/10 text-gray-200';
+  }
+}
+
+interface SpectralEigenvalueChartProps {
+  eigenvalues: number[];
+  mpLambdaPlus: number;
+  factorCount: number;
+}
+
+function SpectralEigenvalueChart({
+  eigenvalues,
+  mpLambdaPlus,
+  factorCount,
+}: SpectralEigenvalueChartProps) {
+  const safeEigs = eigenvalues.length > 0 ? eigenvalues : [0];
+  const maxVal = Math.max(mpLambdaPlus * 1.25, ...safeEigs, 1.5);
+  const svgW = 640;
+  const svgH = 186;
+  const padL = 48;
+  const padR = 24;
+  const padT = 22;
+  const padB = 34;
+  const plotW = svgW - padL - padR;
+  const plotH = svgH - padT - padB;
+  const baseY = padT + plotH;
+
+  const mpY = clamp(baseY - (mpLambdaPlus / maxVal) * plotH, padT, baseY);
+  const slotW = plotW / safeEigs.length;
+  const barW = Math.min(72, Math.max(18, slotW * 0.56));
+
+  return (
+    <div
+      className="rounded-lg p-3 border"
+      style={{
+        background: 'rgba(5, 5, 8, 0.72)',
+        borderColor: 'rgba(255, 255, 255, 0.08)',
+      }}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+        <p className="mono text-[10px] uppercase tracking-[0.2em] text-gray-400">
+          Eigenvalue Spectrum vs Marchenko-Pastur Edge
+        </p>
+        <p className="mono text-[10px] text-gray-400 tabular-nums">
+          lambda_+ = <strong className="text-amber-200">{mpLambdaPlus.toFixed(2)}</strong> · p ={' '}
+          <strong className="text-gray-200">{factorCount}</strong>
+        </p>
+      </div>
+      <svg
+        viewBox={`0 0 ${svgW} ${svgH}`}
+        className="w-full h-auto block"
+        role="img"
+        aria-label={`Eigenvalue spectrum bar chart with Marchenko-Pastur edge at ${mpLambdaPlus.toFixed(2)}`}
+        data-testid="spectral-radar-svg-chart"
+      >
+        <title>Eigenvalue Spectrum and Marchenko-Pastur Upper Bulk Edge</title>
+        <defs>
+          <linearGradient id="spectral-bulk-bar" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stopColor="var(--brand-cyan)" stopOpacity="0.95" />
+            <stop offset="100%" stopColor="var(--brand-amethyst)" stopOpacity="0.65" />
+          </linearGradient>
+          <linearGradient id="spectral-spike-bar" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stopColor="var(--brand-magenta)" stopOpacity="0.96" />
+            <stop offset="100%" stopColor="var(--brand-gold)" stopOpacity="0.72" />
+          </linearGradient>
+        </defs>
+
+        {/* Horizontal gridlines */}
+        {[0, 0.5, 1].map((frac) => {
+          const y = baseY - frac * plotH;
+          const labelVal = (frac * maxVal).toFixed(1);
+          return (
+            <g key={frac}>
+              <line
+                x1={padL}
+                y1={y}
+                x2={svgW - padR}
+                y2={y}
+                stroke="rgba(255,255,255,0.08)"
+                strokeWidth="1"
+              />
+              <text
+                x={padL - 8}
+                y={y + 3}
+                textAnchor="end"
+                fill="rgba(156,163,175,0.85)"
+                fontSize="10"
+                fontFamily="monospace"
+              >
+                {labelVal}
+              </text>
+            </g>
+          );
+        })}
+
+        {/* Eigenvalue bars */}
+        {safeEigs.map((val, idx) => {
+          const h = Math.max(3, (Math.max(0, val) / maxVal) * plotH);
+          const x = padL + idx * slotW + (slotW - barW) / 2;
+          const y = baseY - h;
+          const isSpike = val > mpLambdaPlus + 1e-9;
+          return (
+            <g key={idx}>
+              <rect
+                x={x}
+                y={y}
+                width={barW}
+                height={h}
+                rx="4"
+                fill={isSpike ? 'url(#spectral-spike-bar)' : 'url(#spectral-bulk-bar)'}
+              />
+              <text
+                x={x + barW / 2}
+                y={Math.max(12, y - 5)}
+                textAnchor="middle"
+                fill={isSpike ? 'var(--brand-magenta)' : 'var(--brand-cyan)'}
+                fontSize="10"
+                fontWeight="700"
+                fontFamily="monospace"
+              >
+                {val.toFixed(2)}
+              </text>
+              <text
+                x={x + barW / 2}
+                y={baseY + 18}
+                textAnchor="middle"
+                fill="rgba(209,213,219,0.9)"
+                fontSize="10"
+                fontFamily="monospace"
+              >
+                {`L${idx + 1}`}
+              </text>
+            </g>
+          );
+        })}
+
+        {/* Marchenko-Pastur upper bulk edge line */}
+        <line
+          x1={padL}
+          y1={mpY}
+          x2={svgW - padR}
+          y2={mpY}
+          stroke="var(--brand-gold)"
+          strokeWidth="1.5"
+          strokeDasharray="6 4"
+        />
+        <text
+          x={svgW - padR}
+          y={Math.max(12, mpY - 5)}
+          textAnchor="end"
+          fill="var(--brand-gold)"
+          fontSize="10"
+          fontWeight="600"
+          fontFamily="monospace"
+        >
+          {`MP lambda_+ ${mpLambdaPlus.toFixed(2)}`}
+        </text>
+      </svg>
+    </div>
+  );
 }
 
 const FALSIFICATION_PRESETS: ReadonlyArray<FalsificationPreset> = [
@@ -1079,6 +1372,13 @@ export function DarwinImmunePanel() {
   const [tomographyResult, setTomographyResult] = useState<TomographyApiReport | null>(null);
   const [tomographyError, setTomographyError] = useState<string | null>(null);
 
+  const [selectedSpectralPreset, setSelectedSpectralPreset] =
+    useState<SpectralRadarPresetId>('ai_stack_contagion');
+  const [spectralRunning, setSpectralRunning] = useState<boolean>(false);
+  const [spectralResult, setSpectralResult] = useState<SpectralRadarApiReport | null>(null);
+  const [spectralError, setSpectralError] = useState<string | null>(null);
+  const [spectralSealState, setSpectralSealState] = useState<SpectralSealVerifyState>('pending');
+
   const [activeTab, setActiveTab] = useState<PanelViewTab>('overview');
   const [shadowClipUsd, setShadowClipUsd] = useState<number>(500);
   const [shadowReport, setShadowReport] = useState<ShadowLedgerReport | null>(null);
@@ -1092,6 +1392,7 @@ export function DarwinImmunePanel() {
   const polytopeAbortRef = useRef<AbortController | null>(null);
   const premortemAbortRef = useRef<AbortController | null>(null);
   const tomographyAbortRef = useRef<AbortController | null>(null);
+  const spectralAbortRef = useRef<AbortController | null>(null);
   const shadowAbortRef = useRef<AbortController | null>(null);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -1146,6 +1447,59 @@ export function DarwinImmunePanel() {
         if (json.success && json.data) {
           setTomographyResult(json.data);
           setTomographyError(null);
+        }
+      })
+      .catch((err: unknown) => {
+        if (controller.signal.aborted) return;
+        if (err instanceof Error && err.name === 'AbortError') return;
+      });
+
+    return () => controller.abort();
+  }, []);
+
+  const verifySpectralSeal = (report: SpectralRadarApiReport, signal: AbortSignal) => {
+    if (!report.seal || !report.seal.signature) {
+      setSpectralSealState('unverified');
+      return;
+    }
+    setSpectralSealState('pending');
+    const { seal, ...subject } = report;
+    fetch('/api/v1/seal/verify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ receipt: seal, subject }),
+      signal,
+    })
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
+      .then((json: { success?: boolean; data?: { valid?: boolean; signedByThisServer?: boolean } }) => {
+        if (signal.aborted) return;
+        if (json.success && json.data?.valid === true && json.data?.signedByThisServer === true) {
+          setSpectralSealState('verified');
+        } else if (json.success && json.data?.valid === false) {
+          setSpectralSealState('failed');
+        } else {
+          setSpectralSealState('unverified');
+        }
+      })
+      .catch((err: unknown) => {
+        if (signal.aborted) return;
+        if (err instanceof Error && err.name === 'AbortError') return;
+        setSpectralSealState('unverified');
+      });
+  };
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch('/api/v1/boundary/spectral-radar?preset=ai_stack_contagion', {
+      signal: controller.signal,
+    })
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
+      .then((json: { success?: boolean; data?: SpectralRadarApiReport }) => {
+        if (controller.signal.aborted) return;
+        if (json.success && json.data) {
+          setSpectralResult(json.data);
+          setSpectralError(null);
+          verifySpectralSeal(json.data, controller.signal);
         }
       })
       .catch((err: unknown) => {
@@ -1230,6 +1584,7 @@ export function DarwinImmunePanel() {
       polytopeAbortRef.current?.abort();
       premortemAbortRef.current?.abort();
       tomographyAbortRef.current?.abort();
+      spectralAbortRef.current?.abort();
       shadowAbortRef.current?.abort();
       if (copyTimerRef.current) {
         clearTimeout(copyTimerRef.current);
@@ -1458,6 +1813,49 @@ export function DarwinImmunePanel() {
     } finally {
       if (!controller.signal.aborted) {
         setTomographyRunning(false);
+      }
+    }
+  };
+
+  const handleRunSpectralRadar = async (presetId: SpectralRadarPresetId) => {
+    spectralAbortRef.current?.abort();
+    const controller = new AbortController();
+    spectralAbortRef.current = controller;
+
+    setSelectedSpectralPreset(presetId);
+    setSpectralRunning(true);
+    setSpectralError(null);
+
+    try {
+      const response = await fetch(`/api/v1/boundary/spectral-radar?preset=${presetId}`, {
+        signal: controller.signal,
+      });
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
+      }
+      const json = (await response.json()) as {
+        success?: boolean;
+        data?: SpectralRadarApiReport;
+        error?: { message?: string };
+      };
+      if (controller.signal.aborted) return;
+      if (json.success && json.data) {
+        setSpectralResult(json.data);
+        verifySpectralSeal(json.data, controller.signal);
+        pushToast(
+          `Spectral Radar (${json.data.verdict}): eRank ${json.data.spectralMetrics.eRank.toFixed(2)}/${json.data.dimensions.factors}, C_spec ${json.data.spectralMetrics.cSpec.toFixed(2)}.`,
+          json.data.verdict === 'HEALTHY' ? 'success' : 'warning'
+        );
+      } else {
+        setSpectralError(json.error?.message ?? 'Spectral radar returned invalid payload');
+      }
+    } catch (err: unknown) {
+      if (controller.signal.aborted) return;
+      if (err instanceof Error && err.name === 'AbortError') return;
+      setSpectralError('Failed to execute Spectral Contagion & Factor Crowding Radar');
+    } finally {
+      if (!controller.signal.aborted) {
+        setSpectralRunning(false);
       }
     }
   };
@@ -3347,6 +3745,329 @@ export function DarwinImmunePanel() {
         ) : (
           <p className="text-xs text-gray-400">
             Select a preset above to run live Silent Collapse Tomography with persistent Ed25519 decision-plane sealing.
+          </p>
+        )}
+      </div>
+
+      {/* BoundaryCore Spectral Contagion & Factor Crowding Radar Card */}
+      <div
+        data-testid="spectral-radar-panel"
+        className="rounded-xl p-4 border space-y-3.5"
+        style={{
+          background:
+            'linear-gradient(135deg, rgba(56, 189, 248, 0.09) 0%, rgba(16, 17, 27, 0.92) 52%, rgba(168, 85, 247, 0.14) 100%)',
+          borderColor: 'rgba(56, 189, 248, 0.28)',
+        }}
+      >
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-2.5">
+          <div className="flex items-start sm:items-center gap-2 min-w-0">
+            <Radar className="w-4 h-4 text-sky-300 shrink-0 mt-0.5 sm:mt-0" aria-hidden="true" />
+            <div className="min-w-0">
+              <p className="mono text-[10px] uppercase tracking-[0.2em] text-sky-200 break-words">
+                BoundaryCore Spectral Radar v0.5.0 · GET /api/v1/boundary/spectral-radar
+              </p>
+              <h4 className="text-sm font-semibold text-gray-100">
+                Spectral Contagion &amp; Factor Crowding Radar
+              </h4>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {spectralResult && (
+              <span
+                data-testid="spectral-radar-verdict-badge"
+                className={`mono text-[10px] font-semibold uppercase tracking-[0.14em] px-2.5 py-1 rounded-full border ${spectralVerdictBadgeClass(
+                  spectralResult.verdict
+                )}`}
+              >
+                {spectralResult.verdict}
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={() => handleRunSpectralRadar(selectedSpectralPreset)}
+              disabled={spectralRunning}
+              className={`mono text-[10px] font-semibold px-2.5 py-1 rounded-md border border-sky-400/50 bg-sky-500/20 text-sky-100 hover:bg-sky-500/30 disabled:opacity-60 inline-flex items-center gap-1.5 transition-colors motion-reduce:transition-none ${FOCUS_RING_CLASS}`}
+            >
+              <RefreshCw
+                className={`w-3 h-3 ${spectralRunning ? 'animate-spin motion-reduce:animate-none' : ''}`}
+                aria-hidden="true"
+              />
+              <span>{spectralRunning ? 'Scanning...' : 'Scan Spectrum'}</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Preset Selector */}
+        <div className="space-y-1.5">
+          <div
+            className="flex flex-wrap items-center gap-1.5"
+            role="group"
+            aria-label="Spectral Radar presets"
+          >
+            {SPECTRAL_RADAR_PRESETS.map((preset) => {
+              const active = selectedSpectralPreset === preset.id;
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  data-testid={`spectral-preset-${preset.id}`}
+                  aria-pressed={active}
+                  disabled={spectralRunning}
+                  onClick={() => handleRunSpectralRadar(preset.id)}
+                  className={`mono text-[11px] px-2.5 py-1.5 rounded-lg border transition-colors motion-reduce:transition-none disabled:opacity-60 ${FOCUS_RING_CLASS} ${
+                    active
+                      ? 'border-sky-400/75 bg-sky-500/25 text-white shadow-[0_0_16px_-6px_rgba(56,189,248,0.85)]'
+                      : 'border-white/10 bg-black/35 text-gray-300 hover:border-purple-400/45 hover:text-white'
+                  }`}
+                >
+                  {preset.shortLabel}
+                </button>
+              );
+            })}
+          </div>
+          <p className="text-xs text-gray-400">
+            {SPECTRAL_RADAR_PRESETS.find((p) => p.id === selectedSpectralPreset)?.hint}
+          </p>
+        </div>
+
+        {spectralError && (
+          <div
+            role="alert"
+            className="rounded-lg px-3 py-2 border border-rose-400/40 bg-rose-500/15 text-xs text-rose-200"
+          >
+            {spectralError}
+          </div>
+        )}
+
+        {spectralResult ? (
+          <div className="space-y-3">
+            {/* 4 Key Spectral Metrics */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+              <div
+                data-testid="spectral-erank-tile"
+                className="rounded-lg p-3 border min-w-0"
+                style={{
+                  background: 'rgba(5, 5, 8, 0.72)',
+                  borderColor: 'rgba(255, 255, 255, 0.08)',
+                }}
+              >
+                <p className="mono text-[10px] uppercase text-gray-400">Roy-Vetterli eRank</p>
+                <p
+                  className={`mono text-sm font-bold mt-1 tabular-nums ${
+                    spectralResult.spectralMetrics.normalizedEffectiveDim <= 0.55
+                      ? 'text-rose-300'
+                      : spectralResult.spectralMetrics.normalizedEffectiveDim <= 0.78
+                        ? 'text-amber-300'
+                        : 'text-emerald-300'
+                  }`}
+                >
+                  {spectralResult.spectralMetrics.eRank.toFixed(2)} /{' '}
+                  {spectralResult.dimensions.factors}
+                </p>
+                <p className="mono text-[10px] text-gray-400 mt-1 tabular-nums">
+                  Eff. Dim {(spectralResult.spectralMetrics.normalizedEffectiveDim * 100).toFixed(0)}% · PC1{' '}
+                  {(spectralResult.spectralMetrics.principalShare * 100).toFixed(0)}%
+                </p>
+              </div>
+
+              <div
+                data-testid="spectral-cspec-tile"
+                className="rounded-lg p-3 border min-w-0"
+                style={{
+                  background: 'rgba(5, 5, 8, 0.72)',
+                  borderColor: 'rgba(255, 255, 255, 0.08)',
+                }}
+              >
+                <p className="mono text-[10px] uppercase text-gray-400">Subspace Alignment (C_spec)</p>
+                <p
+                  className={`mono text-sm font-bold mt-1 tabular-nums ${
+                    spectralResult.spectralMetrics.cSpec >= 0.85
+                      ? 'text-rose-300'
+                      : spectralResult.spectralMetrics.cSpec >= 0.6
+                        ? 'text-amber-300'
+                        : 'text-sky-200'
+                  }`}
+                >
+                  {spectralResult.spectralMetrics.cSpec.toFixed(3)}
+                </p>
+                <p className="mono text-[10px] text-gray-400 mt-1 tabular-nums">
+                  Max Pair {spectralResult.spectralMetrics.cSpecMax.toFixed(2)} · Mean |r|{' '}
+                  {spectralResult.spectralMetrics.meanAbsCorrelation.toFixed(2)}
+                </p>
+              </div>
+
+              <div
+                data-testid="spectral-mp-tile"
+                className="rounded-lg p-3 border min-w-0"
+                style={{
+                  background: 'rgba(5, 5, 8, 0.72)',
+                  borderColor: 'rgba(255, 255, 255, 0.08)',
+                }}
+              >
+                <p className="mono text-[10px] uppercase text-gray-400">MP Excursion (lambda_1 / lambda_+)</p>
+                <p
+                  className={`mono text-sm font-bold mt-1 tabular-nums ${
+                    spectralResult.spectralMetrics.mpExcursionRatio >= 1.65
+                      ? 'text-rose-300'
+                      : spectralResult.spectralMetrics.mpExcursionRatio >= 1.25
+                        ? 'text-amber-300'
+                        : 'text-emerald-300'
+                  }`}
+                >
+                  {spectralResult.spectralMetrics.mpExcursionRatio.toFixed(2)}x
+                </p>
+                <p className="mono text-[10px] text-gray-400 mt-1 tabular-nums">
+                  L1 {spectralResult.spectralMetrics.lambda1.toFixed(2)} vs MP{' '}
+                  {spectralResult.spectralMetrics.mpLambdaPlus.toFixed(2)} ({spectralResult.spectralMetrics.spikesAboveBulk}{' '}
+                  spike{spectralResult.spectralMetrics.spikesAboveBulk === 1 ? '' : 's'})
+                </p>
+              </div>
+
+              <div
+                data-testid="spectral-rms-illusion-tile"
+                className="rounded-lg p-3 border min-w-0"
+                style={{
+                  background: 'rgba(5, 5, 8, 0.72)',
+                  borderColor: 'rgba(255, 255, 255, 0.08)',
+                }}
+              >
+                <p className="mono text-[10px] uppercase text-gray-400">RMS Spread Illusion</p>
+                <p
+                  className={`mono text-sm font-bold mt-1 ${
+                    spectralResult.rmsSpreadIllusion.rmsSpreadIllusionDetected
+                      ? 'text-amber-300'
+                      : 'text-emerald-300'
+                  }`}
+                >
+                  {spectralResult.rmsSpreadIllusion.rmsSpreadIllusionDetected ? 'DETECTED' : 'CLEAR'}
+                </p>
+                <p className="mono text-[10px] text-gray-400 mt-1 tabular-nums">
+                  Vol {spectralResult.rmsSpreadIllusion.scalarVolRatio.toFixed(2)}x base · Lead{' '}
+                  {spectralResult.rmsSpreadIllusion.leadTimeBarsBeforeVolSpike} bars
+                </p>
+              </div>
+            </div>
+
+            {/* Inline SVG Eigenvalue Spectrum Bar Chart */}
+            <SpectralEigenvalueChart
+              eigenvalues={spectralResult.spectralMetrics.eigenvalues}
+              mpLambdaPlus={spectralResult.spectralMetrics.mpLambdaPlus}
+              factorCount={spectralResult.dimensions.factors}
+            />
+
+            {/* Unified Rank-per-Dollar Strip */}
+            <div
+              className="rounded-lg p-3 border space-y-2"
+              style={{
+                background: 'rgba(5, 5, 8, 0.62)',
+                borderColor: 'rgba(255, 255, 255, 0.08)',
+              }}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="mono text-[10px] uppercase tracking-[0.2em] text-gray-400">
+                  Unified Rank-per-Dollar (LOO Marginal eRank)
+                </p>
+                <p className="mono text-[10px] text-gray-400 tabular-nums">
+                  Prune candidates:{' '}
+                  <strong
+                    className={
+                      spectralResult.pruneCandidates.length > 0 ? 'text-amber-300' : 'text-emerald-300'
+                    }
+                  >
+                    {spectralResult.pruneCandidates.length}
+                  </strong>
+                </p>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
+                {spectralResult.rankPerDollar.map((item) => (
+                  <div
+                    key={item.factor}
+                    className={`rounded-md p-2 border min-w-0 ${
+                      item.pruneCandidate
+                        ? 'border-amber-400/35 bg-amber-500/10'
+                        : 'border-white/10 bg-black/40'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="mono text-[10px] font-semibold text-gray-100 truncate">
+                        {item.factor}
+                      </span>
+                      {item.pruneCandidate && (
+                        <span className="mono text-[9px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-200 shrink-0">
+                          PRUNE
+                        </span>
+                      )}
+                    </div>
+                    <p
+                      className={`mono text-[11px] font-bold mt-1 tabular-nums ${
+                        item.marginalEffectiveRank <= 0.15 ? 'text-amber-300' : 'text-emerald-300'
+                      }`}
+                    >
+                      {item.marginalEffectiveRank >= 0 ? '+' : ''}
+                      {item.marginalEffectiveRank.toFixed(2)} eRank
+                    </p>
+                    <p className="mono text-[9px] text-gray-400 tabular-nums">
+                      {formatUsd(item.allocationUsd)} ({item.weightPct.toFixed(0)}%) ·{' '}
+                      {item.rankPer100kUsd.toFixed(2)}/$100K
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Summary & Live Ed25519 Seal Verification Badge */}
+            <div
+              className="rounded-lg px-3 py-2.5 border text-xs text-gray-200 leading-relaxed space-y-2"
+              style={{
+                background: 'rgba(5, 5, 8, 0.6)',
+                borderColor: 'rgba(255, 255, 255, 0.08)',
+              }}
+            >
+              <p>{spectralResult.summary}</p>
+              <div
+                data-testid="spectral-seal-badge"
+                className="flex flex-wrap items-center gap-1.5 mono text-[10px] tabular-nums pt-1 border-t border-white/10"
+              >
+                <span
+                  className={`px-2 py-0.5 rounded-full border inline-flex items-center gap-1 ${
+                    spectralSealState === 'verified'
+                      ? 'border-emerald-400/45 bg-emerald-500/15 text-emerald-200'
+                      : spectralSealState === 'failed'
+                        ? 'border-rose-400/45 bg-rose-500/15 text-rose-200'
+                        : 'border-sky-400/35 bg-sky-500/15 text-sky-200'
+                  }`}
+                >
+                  {spectralSealState === 'verified' ? (
+                    <ShieldCheck className="w-3 h-3" aria-hidden="true" />
+                  ) : (
+                    <KeyRound className="w-3 h-3" aria-hidden="true" />
+                  )}
+                  <span>
+                    {spectralSealState === 'verified'
+                      ? `Ed25519 Verified ${spectralResult.seal.receiptId.slice(0, 8)}`
+                      : spectralSealState === 'failed'
+                        ? `Ed25519 Verify Failed ${spectralResult.seal.receiptId.slice(0, 8)}`
+                        : spectralSealState === 'pending'
+                          ? `Ed25519 Verifying ${spectralResult.seal.receiptId.slice(0, 8)}`
+                          : `Ed25519 Signed ${spectralResult.seal.receiptId.slice(0, 8)}`}
+                  </span>
+                </span>
+                <span className="px-2 py-0.5 rounded-full border border-purple-400/35 bg-purple-500/15 text-purple-200">
+                  ML-DSA-65 Reserved
+                </span>
+                <span className="px-2 py-0.5 rounded-full border border-white/15 bg-white/5 text-gray-300">
+                  SHA-256 {spectralResult.sha256Digest.slice(0, 12)}
+                </span>
+                <span className="px-2 py-0.5 rounded-full border border-amber-400/35 bg-amber-500/10 text-amber-200">
+                  paperTradingOnly: true
+                </span>
+              </div>
+            </div>
+          </div>
+        ) : (
+          <p className="text-xs text-gray-400">
+            Loading live spectral contagion and factor crowding telemetry...
           </p>
         )}
       </div>

@@ -752,7 +752,11 @@ function computeClusterCrowdingR0(
 }
 
 export function issuePreCommitSeal(
-  subjectType: 'polytope_forecast' | 'premortem_verdict' | 'tomography_verdict',
+  subjectType:
+    | 'polytope_forecast'
+    | 'premortem_verdict'
+    | 'tomography_verdict'
+    | 'shadow_ledger_snapshot',
   subject: unknown
 ): PreCommitSealReceipt {
   const receipt = forensicSeal.issue(subjectType, subject);

@@ -168,6 +168,14 @@ export function Header({ onMenuClick, onHelpClick }: HeaderProps) {
             >
               Auditor
             </a>
+            <a
+              href="https://index.metaventionsai.com/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="px-2 py-1 rounded-sm mono text-[10px] tracking-[0.2em] uppercase text-theme-muted hover:text-[var(--color-accent-text)] hover:bg-[var(--color-bg-tertiary)] transition-colors"
+            >
+              INDEX
+            </a>
           </nav>
 
           {/* Live delayed index quote (default SPY) */}

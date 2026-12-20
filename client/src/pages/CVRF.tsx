@@ -52,25 +52,25 @@ export function CVRF() {
         data-testid="boundary-control-header"
       >
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-3 min-w-0">
-            <Link to="/landing" className="flex items-center gap-2.5 shrink-0">
+          <div className="flex flex-wrap items-center gap-3 min-w-0 max-w-full">
+            <Link to="/landing" className="flex items-center gap-2.5 min-w-0 max-w-full">
               <img
                 src="/metaventions-logo.png"
                 alt="Metaventions AI"
                 width={26}
                 height={26}
-                className="w-6 h-6 rounded-sm"
+                className="w-6 h-6 rounded-sm shrink-0"
               />
-              <span className="text-sm font-black tracking-tight text-gray-100">
+              <span className="text-sm font-black tracking-tight text-gray-100 min-w-0 leading-snug break-words">
                 Metaventions <span className="text-purple-400">BoundaryCore v0.5.0</span> &amp; CVRF Control Center
               </span>
             </Link>
             <span
               data-testid="boundary-seal-mode-badge"
-              className="mono text-[9px] font-bold uppercase tracking-[0.16em] px-2.5 py-1 rounded-full border border-sky-400/40 bg-sky-500/15 text-sky-200 inline-flex items-center gap-1.5"
+              className="mono text-[9px] font-bold uppercase tracking-[0.16em] px-2.5 py-1 rounded-full border border-sky-400/40 bg-sky-500/15 text-sky-200 inline-flex items-center gap-1.5 max-w-full"
             >
-              <ShieldCheck className="w-3 h-3" aria-hidden="true" />
-              <span>Paper Trading | Ed25519 + ML-DSA-65</span>
+              <ShieldCheck className="w-3 h-3 shrink-0" aria-hidden="true" />
+              <span className="break-words">Paper Trading | Ed25519 + ML-DSA-65</span>
             </span>
           </div>
 

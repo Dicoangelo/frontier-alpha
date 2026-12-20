@@ -189,5 +189,9 @@ describe('Header quote tile', () => {
       'href',
       'https://hq.metaventionsai.com/audit'
     );
+    expect(screen.getByRole('link', { name: /^INDEX$/i })).toHaveAttribute(
+      'href',
+      'https://index.metaventionsai.com/'
+    );
   });
 });

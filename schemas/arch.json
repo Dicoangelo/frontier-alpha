@@ -1,7 +1,7 @@
 {
-  "generatedAt": "2026-12-20T05:00:35.172Z",
-  "headSha": "27f4ef52d7f03d9986ea2c6711bd579184e533d7",
-  "version": "2.0.0",
+  "generatedAt": "2026-12-20T14:36:15.382Z",
+  "headSha": "10526aa15eb13bd4b93bfa499b2f0896c90fe5af",
+  "version": "2.0.1",
   "server": {
     "tsFiles": 158,
     "tsNonTestFiles": 150,

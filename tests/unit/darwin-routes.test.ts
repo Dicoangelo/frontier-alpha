@@ -336,6 +336,21 @@ describe('Darwin Routes (/api/v1/darwin/falsify + /api/v1/darwin/regime)', () =>
       expect(forensicSeal.verify(postSeal, postSubject).valid).toBe(true);
     }
 
+    // 3. Verify /api/v1/boundary/tomography alias + paper-trading/byte-commitment meta
+    const aliasResp = await app.inject({
+      method: 'GET',
+      url: '/api/v1/boundary/tomography?preset=healthy_regime',
+    });
+    expect(aliasResp.statusCode).toBe(200);
+    const aliasBody = aliasResp.json();
+    expect(aliasBody.success).toBe(true);
+    expect(aliasBody.data.verdict).toBe('COMMIT_ALLOWED');
+    expect(aliasBody.meta.paperTradingOnly).toBe(true);
+    expect(aliasBody.meta.provesByteCommitmentOnly).toBe(true);
+    expect(aliasBody.meta.pqcReservedAlg).toBe('ML-DSA-65');
+    const { seal: aliasSeal, ...aliasSubject } = aliasBody.data;
+    expect(forensicSeal.verify(aliasSeal, aliasSubject).valid).toBe(true);
+
     await app.close();
   });
 });

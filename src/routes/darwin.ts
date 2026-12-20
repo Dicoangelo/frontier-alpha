@@ -490,49 +490,57 @@ export async function darwinRoutes(fastify: FastifyInstance, opts: RouteContext)
     }
   );
 
-  // GET /api/v1/darwin/tomography?preset=healthy_regime
-  fastify.get<{
-    Querystring: { preset?: string };
-    Reply: APIResponse<unknown>;
-  }>(
-    '/api/v1/darwin/tomography',
-    { preHandler: publicRateLimit },
-    async (request) => {
-      const start = Date.now();
-      const snapshot = getTomographyDemoSnapshot(request.query.preset);
-      return {
-        success: true,
-        data: snapshot,
-        meta: {
-          timestamp: new Date(),
-          requestId: request.id,
-          latencyMs: Date.now() - start,
-        },
-      };
-    }
-  );
+  // GET /api/v1/darwin/tomography and alias /api/v1/boundary/tomography
+  for (const routePath of ['/api/v1/darwin/tomography', '/api/v1/boundary/tomography']) {
+    fastify.get<{
+      Querystring: { preset?: string };
+      Reply: APIResponse<unknown>;
+    }>(
+      routePath,
+      { preHandler: publicRateLimit },
+      async (request) => {
+        const start = Date.now();
+        const snapshot = getTomographyDemoSnapshot(request.query.preset);
+        return {
+          success: true,
+          data: snapshot,
+          meta: {
+            timestamp: new Date(),
+            requestId: request.id,
+            latencyMs: Date.now() - start,
+            paperTradingOnly: true,
+            provesByteCommitmentOnly: true,
+            pqcReservedAlg: 'ML-DSA-65',
+          } as APIResponse<unknown>['meta'],
+        };
+      }
+    );
 
-  // POST /api/v1/darwin/tomography
-  fastify.post<{
-    Body: TomographyRequest | undefined;
-    Reply: APIResponse<unknown>;
-  }>(
-    '/api/v1/darwin/tomography',
-    { preHandler: publicRateLimit },
-    async (request) => {
-      const start = Date.now();
-      const body =
-        request.body && typeof request.body === 'object' ? request.body : {};
-      const report = runSilentCollapseTomography(body);
-      return {
-        success: true,
-        data: report,
-        meta: {
-          timestamp: new Date(),
-          requestId: request.id,
-          latencyMs: Date.now() - start,
-        },
-      };
-    }
-  );
+    // POST /api/v1/darwin/tomography and alias /api/v1/boundary/tomography
+    fastify.post<{
+      Body: TomographyRequest | undefined;
+      Reply: APIResponse<unknown>;
+    }>(
+      routePath,
+      { preHandler: publicRateLimit },
+      async (request) => {
+        const start = Date.now();
+        const body =
+          request.body && typeof request.body === 'object' ? request.body : {};
+        const report = runSilentCollapseTomography(body);
+        return {
+          success: true,
+          data: report,
+          meta: {
+            timestamp: new Date(),
+            requestId: request.id,
+            latencyMs: Date.now() - start,
+            paperTradingOnly: true,
+            provesByteCommitmentOnly: true,
+            pqcReservedAlg: 'ML-DSA-65',
+          } as APIResponse<unknown>['meta'],
+        };
+      }
+    );
+  }
 }

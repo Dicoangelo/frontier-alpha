@@ -17,9 +17,12 @@ export async function sealRoutes(fastify: FastifyInstance) {
       success: true,
       data: {
         algorithm: 'Ed25519',
+        pqcReservedAlg: 'ML-DSA-65',
         format: 'spki-der-base64',
         publicKey: forensicSeal.publicKey,
         keyMode: forensicSeal.keyMode,
+        paper_trading_only: true,
+        proves_byte_commitment_only: true,
       },
     };
   });
@@ -44,6 +47,20 @@ export async function sealRoutes(fastify: FastifyInstance) {
     }
 
     const result = forensicSeal.verify(receipt, subject);
-    return { success: true, data: result };
+    return {
+      success: true,
+      data: {
+        ...result,
+        pqcReservedAlg: 'ML-DSA-65',
+        paper_trading_only: true,
+        proves_byte_commitment_only: true,
+        scope_and_non_leakage: {
+          proves_byte_commitment_only: true,
+          proves_factual_truth: false,
+          proves_no_data_exfiltration: false,
+          paper_trading_only: true,
+        },
+      },
+    };
   });
 }

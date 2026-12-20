@@ -1286,7 +1286,7 @@ export function DarwinImmunePanel() {
       >
         <div className="sovereign-bar absolute inset-x-0 top-0" aria-hidden="true" />
         <p className="mono text-xs uppercase tracking-[0.22em] text-gray-400">
-          Loading Darwin-Immune Phase 2B Regime...
+          Loading BoundaryCore Crowding Gate...
         </p>
       </div>
     );
@@ -1304,7 +1304,7 @@ export function DarwinImmunePanel() {
         <div className="sovereign-bar absolute inset-x-0 top-0" aria-hidden="true" />
         <div>
           <p className="text-sm font-semibold text-gray-100">
-            Darwin-Immune Falsification &amp; Burstiness Gate
+            BoundaryCore Crowding Gate &amp; Burstiness Check
           </p>
           <p className="text-xs text-gray-400 mt-1">{error}</p>
         </div>
@@ -1408,7 +1408,7 @@ export function DarwinImmunePanel() {
 
   return (
     <section
-      aria-label="Darwin-Immune Phase 2B Command Panel"
+      aria-label="BoundaryCore Crowding Gate Command Panel"
       className="relative overflow-hidden rounded-xl border p-5 space-y-5 text-gray-100"
       style={{
         background:
@@ -1433,7 +1433,7 @@ export function DarwinImmunePanel() {
               Black Amethyst Gate · As of {data.asOfDate} · {data.dataSource}
             </p>
             <h3 className="text-base sm:text-lg font-semibold text-gray-100">
-              Darwin-Immune Phase 2B Burstiness &amp; Crowding Quarantine (R0)
+              BoundaryCore Crowding Gate &amp; Burstiness Quarantine (R0)
             </h3>
           </div>
         </div>
@@ -2133,7 +2133,7 @@ export function DarwinImmunePanel() {
             <Activity className="w-4 h-4 text-purple-300 shrink-0 mt-0.5 sm:mt-0" aria-hidden="true" />
             <div className="min-w-0">
               <p className="mono text-[10px] uppercase tracking-[0.2em] text-purple-200 break-words">
-                Darwin-Immune v3.0 · POST /api/v1/darwin/tomography
+                BoundaryCore Tomography Spec v3.0 · POST /api/v1/boundary/tomography
               </p>
               <h4 className="text-sm font-semibold text-gray-100">
                 Silent Collapse Tomography

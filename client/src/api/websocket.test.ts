@@ -14,7 +14,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 // the computeReconnectDelay method and disconnect cleanup behavior.
 
 // Import the websocket module — we test the exported wsClient instance
-import { wsClient } from './websocket';
+import { resolveWebSocketUrl, wsClient } from './websocket';
 
 describe('QuoteStreamClient (US-028)', () => {
   beforeEach(() => {
@@ -147,6 +147,89 @@ describe('QuoteStreamClient (US-028)', () => {
     it('returns null when disconnected', () => {
       wsClient.disconnect();
       expect(wsClient.activeTransport).toBeNull();
+    });
+  });
+
+  describe('resolveWebSocketUrl', () => {
+    it('returns null for decommissioned Railway WS and HTTP URLs', () => {
+      expect(
+        resolveWebSocketUrl({
+          apiUrl: '',
+          wsUrl: 'wss://frontier-alpha-api-production.up.railway.app',
+          hostname: 'frontier-alpha.metaventionsai.com',
+          protocol: 'https:',
+        })
+      ).toBeNull();
+
+      expect(
+        resolveWebSocketUrl({
+          apiUrl: 'https://frontier-alpha-api-production.up.railway.app',
+          wsUrl: '',
+          hostname: 'frontier-alpha.metaventionsai.com',
+          protocol: 'https:',
+        })
+      ).toBeNull();
+
+      expect(
+        resolveWebSocketUrl({
+          apiUrl: '',
+          wsUrl: 'wss://other-service.up.railway.app/ws/quotes\n',
+          hostname: 'localhost',
+          protocol: 'http:',
+        })
+      ).toBeNull();
+    });
+
+    it('returns null on hosted Vercel domains when no explicit WS URL is configured', () => {
+      expect(
+        resolveWebSocketUrl({
+          apiUrl: '',
+          wsUrl: '',
+          hostname: 'frontier-alpha.metaventionsai.com',
+          protocol: 'https:',
+        })
+      ).toBeNull();
+
+      expect(
+        resolveWebSocketUrl({
+          apiUrl: '   ',
+          wsUrl: '\n',
+          hostname: 'frontier-alpha-preview.vercel.app',
+          protocol: 'https:',
+        })
+      ).toBeNull();
+    });
+
+    it('uses explicit non-Railway URLs and avoids double-appending /ws/quotes', () => {
+      expect(
+        resolveWebSocketUrl({
+          apiUrl: '',
+          wsUrl: 'wss://stream.metaventionsai.com/',
+          hostname: 'frontier-alpha.metaventionsai.com',
+          protocol: 'https:',
+        })
+      ).toBe('wss://stream.metaventionsai.com/ws/quotes');
+
+      expect(
+        resolveWebSocketUrl({
+          apiUrl: 'https://api.example.com/ws/quotes',
+          wsUrl: '',
+          hostname: 'app.example.com',
+          protocol: 'https:',
+        })
+      ).toBe('wss://api.example.com/ws/quotes');
+    });
+
+    it('keeps local dev fallback for localhost when no env URL is configured', () => {
+      expect(
+        resolveWebSocketUrl({
+          apiUrl: '',
+          wsUrl: '',
+          serverPort: '3000',
+          hostname: 'localhost',
+          protocol: 'http:',
+        })
+      ).toBe('ws://localhost:3000/ws/quotes');
     });
   });
 });

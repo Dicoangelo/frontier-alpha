@@ -106,7 +106,7 @@ export function Landing() {
                 Frontier <span className="text-purple-400">Alpha</span>
               </span>
               <span className="hidden sm:inline-block mono text-[9px] tracking-[0.2em] uppercase px-1.5 py-0.5 rounded border border-purple-400/35 bg-purple-500/15 text-purple-200">
-                v2.0.0
+                v2.0.1
               </span>
             </Link>
 
@@ -147,6 +147,15 @@ export function Landing() {
                 <span>Zero-Upload Auditor</span>
                 <ExternalLink className="w-3 h-3 opacity-70" aria-hidden="true" />
               </a>
+              <a
+                href="https://index.metaventionsai.com/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 hover:text-purple-300 transition-colors whitespace-nowrap"
+              >
+                <span>INDEX</span>
+                <ExternalLink className="w-3 h-3 opacity-70" aria-hidden="true" />
+              </a>
             </nav>
           </div>
 
@@ -185,6 +194,9 @@ export function Landing() {
           </a>
           <a href="https://hq.metaventionsai.com/audit" target="_blank" rel="noopener noreferrer" className="hover:text-sky-300 whitespace-nowrap">
             Zero-Upload Auditor
+          </a>
+          <a href="https://index.metaventionsai.com/" target="_blank" rel="noopener noreferrer" className="hover:text-purple-300 whitespace-nowrap">
+            INDEX
           </a>
         </nav>
       </header>
@@ -306,6 +318,14 @@ export function Landing() {
               className="text-[10px] text-[var(--color-text-muted)] hover:text-[var(--color-accent-secondary-text)] mono tracking-[0.2em] uppercase transition-colors"
             >
               Horizon
+            </a>
+            <a
+              href="https://index.metaventionsai.com/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-[10px] text-[var(--color-text-muted)] hover:text-[var(--color-accent-secondary-text)] mono tracking-[0.2em] uppercase transition-colors"
+            >
+              INDEX
             </a>
             <button
               onClick={() => navigate('/login')}

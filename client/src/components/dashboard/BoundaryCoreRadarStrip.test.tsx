@@ -40,6 +40,10 @@ describe('BoundaryCoreRadarStrip', () => {
     );
 
     expect(await screen.findByText('3.72')).toBeInTheDocument();
+    expect(screen.getByText('ERANK')).toHaveClass('whitespace-nowrap');
+    expect(screen.getByText('C_SPEC')).toHaveClass('whitespace-nowrap');
+    expect(screen.getByText('MP RATIO')).toHaveClass('whitespace-nowrap');
+    expect(screen.getByText('LEAD')).toHaveClass('whitespace-nowrap');
     expect(screen.getByText('0.2009')).toBeInTheDocument();
     expect(screen.getByText('1.65x')).toBeInTheDocument();
     expect(screen.getByText('+24 bars')).toBeInTheDocument();

@@ -210,7 +210,7 @@ export function BoundaryCoreRadarStrip() {
 
       <div className="p-4 sm:px-5 sm:py-4 flex flex-col xl:flex-row xl:items-center justify-between gap-4">
         {/* Title + badges */}
-        <div className="min-w-0 flex-shrink-0">
+        <div className="min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
             <Radar className="w-4 h-4 text-[#22D3EE] shrink-0" aria-hidden="true" />
             <h2 className="mono text-[11px] font-semibold tracking-[0.18em] uppercase text-white">
@@ -243,9 +243,9 @@ export function BoundaryCoreRadarStrip() {
         </div>
 
         {/* Live metrics + mini eigenvalue spectrum */}
-        <div className="flex flex-col sm:flex-row sm:items-center gap-4 xl:gap-5 min-w-0">
+        <div className="flex flex-col sm:flex-row sm:items-center gap-4 min-w-0 shrink-0">
           {status === 'loading' ? (
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs mono text-slate-400">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs mono text-slate-400">
               <div className="h-9 w-20 rounded bg-white/5 animate-pulse" />
               <div className="h-9 w-20 rounded bg-white/5 animate-pulse" />
               <div className="h-9 w-20 rounded bg-white/5 animate-pulse" />
@@ -253,43 +253,43 @@ export function BoundaryCoreRadarStrip() {
             </div>
           ) : data ? (
             <>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-x-5 gap-y-2">
-                <div>
-                  <p className="mono text-[9px] tracking-[0.2em] uppercase text-slate-400">
-                    eRank
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+                <div className="min-w-[72px]">
+                  <p className="mono text-[9px] tracking-[0.18em] uppercase text-slate-400 whitespace-nowrap">
+                    ERANK
                   </p>
-                  <p className="mono text-sm font-semibold text-white tabular-nums">
+                  <p className="mono text-sm font-semibold text-white tabular-nums whitespace-nowrap">
                     {data.spectralMetrics.eRank.toFixed(2)}
                     <span className="text-slate-400 text-xs">/{factorCount}</span>
                   </p>
                 </div>
-                <div>
-                  <p className="mono text-[9px] tracking-[0.2em] uppercase text-slate-400">
-                    C_spec
+                <div className="min-w-[72px]">
+                  <p className="mono text-[9px] tracking-[0.18em] uppercase text-slate-400 whitespace-nowrap">
+                    C_SPEC
                   </p>
-                  <p className="mono text-sm font-semibold text-violet-200 tabular-nums">
+                  <p className="mono text-sm font-semibold text-violet-200 tabular-nums whitespace-nowrap">
                     {data.spectralMetrics.cSpec.toFixed(4)}
                   </p>
                 </div>
-                <div>
-                  <p className="mono text-[9px] tracking-[0.2em] uppercase text-slate-400">
-                    lambda_1 / lambda_+
+                <div className="min-w-[72px]">
+                  <p className="mono text-[9px] tracking-[0.18em] uppercase text-slate-400 whitespace-nowrap">
+                    MP RATIO
                   </p>
-                  <p className="mono text-sm font-semibold text-[#22D3EE] tabular-nums">
+                  <p className="mono text-sm font-semibold text-[#22D3EE] tabular-nums whitespace-nowrap">
                     {data.spectralMetrics.mpExcursionRatio.toFixed(2)}x
                   </p>
                 </div>
-                <div>
-                  <p className="mono text-[9px] tracking-[0.2em] uppercase text-slate-400">
-                    Lead Time
+                <div className="min-w-[72px]">
+                  <p className="mono text-[9px] tracking-[0.18em] uppercase text-slate-400 whitespace-nowrap">
+                    LEAD
                   </p>
-                  <p className="mono text-sm font-semibold text-emerald-300 tabular-nums">
+                  <p className="mono text-sm font-semibold text-emerald-300 tabular-nums whitespace-nowrap">
                     {leadBars > 0 ? `+${leadBars} bars` : 'Baseline'}
                   </p>
                 </div>
               </div>
 
-              <div className="hidden md:flex items-center pl-4 border-l border-white/10">
+              <div className="hidden md:flex items-center pl-4 border-l border-white/10 shrink-0">
                 <MiniSpectrumSvg
                   eigenvalues={data.spectralMetrics.eigenvalues}
                   mpLambdaPlus={data.spectralMetrics.mpLambdaPlus}

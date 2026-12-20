@@ -2372,9 +2372,16 @@ describe('DarwinImmunePanel', () => {
         </QueryClientProvider>
       );
 
-      expect(screen.getByTestId('boundary-control-header')).toHaveTextContent(
+      const boundaryHeader = screen.getByTestId('boundary-control-header');
+      expect(boundaryHeader).toHaveTextContent(
         'Metaventions BoundaryCore v0.5.0 & CVRF Control Center'
       );
+      const brandLink = within(boundaryHeader).getByRole('link', {
+        name: /Metaventions BoundaryCore v0\.5\.0 & CVRF Control Center/i,
+      });
+      expect(brandLink.className).toContain('min-w-0');
+      expect(brandLink.className).toContain('max-w-full');
+      expect(brandLink.className).not.toContain('shrink-0');
       expect(screen.getByTestId('boundary-seal-mode-badge')).toHaveTextContent(
         'Paper Trading | Ed25519 + ML-DSA-65'
       );
@@ -2390,6 +2397,13 @@ describe('DarwinImmunePanel', () => {
         expect(screen.getByTestId('spectral-seal-badge')).toHaveTextContent('Ed25519 Verified');
         expect(screen.getByTestId('tomography-verdict-badge')).toHaveTextContent('COMMIT_ALLOWED');
       });
+
+      const tabs = screen.getAllByRole('tab');
+      expect(tabs.length).toBeGreaterThanOrEqual(4);
+      for (const tab of tabs) {
+        expect(tab.className).toContain('max-w-full');
+        expect(tab.className).toContain('flex-wrap');
+      }
 
       const calledUrls = fetchMock.mock.calls.map(([url]) => String(url));
       expect(calledUrls.some((u) => u.includes('/api/v1/cvrf'))).toBe(false);

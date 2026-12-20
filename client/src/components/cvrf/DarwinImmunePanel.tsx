@@ -3018,7 +3018,7 @@ export function DarwinImmunePanel() {
     <section
       id="darwin-immune-control"
       aria-label="BoundaryCore Crowding Gate Command Panel"
-      className="relative overflow-hidden rounded-xl border p-5 space-y-5 text-gray-100 scroll-mt-24"
+      className="relative overflow-hidden rounded-xl border p-4 sm:p-5 space-y-5 text-gray-100 scroll-mt-24 min-w-0 max-w-full"
       style={{
         background:
           'radial-gradient(ellipse 70% 50% at 15% 0%, rgba(168, 85, 247, 0.14) 0%, transparent 65%), radial-gradient(ellipse 60% 45% at 90% 10%, rgba(56, 189, 248, 0.1) 0%, transparent 60%), linear-gradient(180deg, rgba(16, 17, 27, 0.94) 0%, rgba(5, 5, 8, 0.98) 100%)',
@@ -3106,15 +3106,15 @@ export function DarwinImmunePanel() {
 
           <div
             data-testid="haircut-protection-delta"
-            className="rounded-lg px-3.5 py-2.5 border border-amber-400/35 bg-amber-500/12 shrink-0"
+            className="rounded-lg px-3.5 py-2.5 border border-amber-400/35 bg-amber-500/12 min-w-0 max-w-full xl:shrink-0"
           >
             <p className="mono text-[10px] uppercase tracking-[0.18em] text-amber-200">
               Haircut Protection Delta vs 100% Equity
             </p>
-            <p className="mono text-xs sm:text-sm font-bold text-gray-100 mt-0.5 whitespace-nowrap tabular-nums">
+            <p className="mono text-xs sm:text-sm font-bold text-gray-100 mt-0.5 sm:whitespace-nowrap tabular-nums">
               {formatUsd(protectionDeltaUsd)} shifted to GLD/SHY
             </p>
-            <p className="mono text-[10px] text-amber-100/90 mt-0.5 whitespace-nowrap tabular-nums">
+            <p className="mono text-[10px] text-amber-100/90 mt-0.5 sm:whitespace-nowrap tabular-nums">
               +{formatUsd(protectionGoldUsd)} GLD / +{formatUsd(protectionShyUsd)} SHY at{' '}
               {formatUsd(data.capitalUsd)}
             </p>
@@ -3204,14 +3204,14 @@ export function DarwinImmunePanel() {
           aria-selected={activeTab === 'overview'}
           aria-controls="darwin-tabpanel-overview"
           onClick={() => setActiveTab('overview')}
-          className={`mono text-xs font-semibold px-3.5 py-2 rounded-lg border transition-all motion-reduce:transition-none inline-flex items-center gap-2 ${FOCUS_RING_CLASS} ${
+          className={`mono text-xs font-semibold px-3.5 py-2 rounded-lg border transition-all motion-reduce:transition-none inline-flex flex-wrap items-center gap-2 max-w-full ${FOCUS_RING_CLASS} ${
             activeTab === 'overview'
               ? 'border-purple-400/75 bg-purple-500/25 text-white shadow-[0_0_18px_-6px_rgba(168,85,247,0.85)]'
               : 'border-white/10 bg-black/35 text-gray-300 hover:border-purple-400/45 hover:text-white'
           }`}
         >
-          <ShieldCheck className="w-3.5 h-3.5 text-purple-300" aria-hidden="true" />
-          <span>Darwin Gate &amp; Tomography</span>
+          <ShieldCheck className="w-3.5 h-3.5 text-purple-300 shrink-0" aria-hidden="true" />
+          <span className="break-words text-left">Darwin Gate &amp; Tomography</span>
         </button>
 
         <button
@@ -3222,15 +3222,15 @@ export function DarwinImmunePanel() {
           aria-controls="darwin-tabpanel-shadow-ledger"
           data-testid="tab-shadow-l2-ledger"
           onClick={() => setActiveTab('shadow-ledger')}
-          className={`mono text-xs font-semibold px-3.5 py-2 rounded-lg border transition-all motion-reduce:transition-none inline-flex items-center gap-2 ${FOCUS_RING_CLASS} ${
+          className={`mono text-xs font-semibold px-3.5 py-2 rounded-lg border transition-all motion-reduce:transition-none inline-flex flex-wrap items-center gap-2 max-w-full ${FOCUS_RING_CLASS} ${
             activeTab === 'shadow-ledger'
               ? 'border-sky-400/75 bg-sky-500/20 text-white shadow-[0_0_18px_-6px_rgba(56,189,248,0.75)]'
               : 'border-white/10 bg-black/35 text-gray-300 hover:border-sky-400/45 hover:text-white'
           }`}
         >
-          <Radar className="w-3.5 h-3.5 text-sky-300" aria-hidden="true" />
-          <span>Shadow L2 Ledger</span>
-          <span className="text-[9px] uppercase tracking-[0.14em] px-1.5 py-0.5 rounded border border-emerald-400/40 bg-emerald-500/15 text-emerald-200">
+          <Radar className="w-3.5 h-3.5 text-sky-300 shrink-0" aria-hidden="true" />
+          <span className="break-words text-left">Shadow L2 Ledger</span>
+          <span className="text-[9px] uppercase tracking-[0.14em] px-1.5 py-0.5 rounded border border-emerald-400/40 bg-emerald-500/15 text-emerald-200 shrink-0">
             $0 Risked
           </span>
         </button>
@@ -3264,7 +3264,7 @@ export function DarwinImmunePanel() {
           aria-controls="darwin-tabpanel-rn-kernel"
           data-testid="tab-rn-kernel"
           onClick={() => setActiveTab('rn-kernel')}
-          className={`mono text-xs font-semibold px-3.5 py-2 rounded-lg border transition-all motion-reduce:transition-none inline-flex items-center gap-2 ${FOCUS_RING_CLASS} ${
+          className={`mono text-xs font-semibold px-3.5 py-2 rounded-lg border transition-all motion-reduce:transition-none inline-flex flex-wrap items-center gap-2 max-w-full ${FOCUS_RING_CLASS} ${
             activeTab === 'rn-kernel'
               ? 'border-fuchsia-400/75 bg-fuchsia-500/20 text-white shadow-[0_0_18px_-6px_rgba(217,70,239,0.75)]'
               : 'border-white/10 bg-black/35 text-gray-300 hover:border-fuchsia-400/45 hover:text-white'

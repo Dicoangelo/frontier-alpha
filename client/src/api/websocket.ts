@@ -39,6 +39,62 @@ const MAX_WS_RECONNECTS_BEFORE_OFFLINE = 3;
  */
 const SSE_ENABLED = false;
 
+const DEAD_RAILWAY_WS_HOST = /(^|\.)up\.railway\.app$/i;
+const HOSTED_PRODUCTION_DOMAIN = /(^|\.)(metaventionsai\.com|vercel\.app)$/i;
+const LOCAL_DEV_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '[::1]']);
+
+function isDecommissionedRailwayUrl(rawUrl: string): boolean {
+  try {
+    const normalized = rawUrl.replace(/^ws(s?):\/\//i, 'http$1://');
+    const parsed = new URL(normalized);
+    return DEAD_RAILWAY_WS_HOST.test(parsed.hostname);
+  } catch {
+    return /frontier-alpha-api-production\.up\.railway\.app/i.test(rawUrl);
+  }
+}
+
+export interface ResolveWebSocketUrlInput {
+  apiUrl?: string;
+  wsUrl?: string;
+  serverPort?: string;
+  hostname?: string;
+  protocol?: string;
+}
+
+/**
+ * Resolve the WebSocket URL for streaming quotes, or return `null` to skip
+ * WebSocket handshakes and use same-origin HTTP polling directly.
+ *
+ * Defense 1: Trim env values because Vercel env vars can carry stray whitespace
+ * or trailing newlines.
+ * Defense 2: Ignore decommissioned Railway hosts (`*.up.railway.app`), which
+ * return HTTP 502 on `/ws/quotes` upgrades.
+ * Defense 3: On hosted Vercel domains (`*.metaventionsai.com`, `*.vercel.app`)
+ * or non-local origins without an explicit non-Railway URL, never fall back to
+ * `:3000/ws/quotes`; poll `/api/v1/quotes/stream` directly.
+ */
+export function resolveWebSocketUrl(input: ResolveWebSocketUrlInput): string | null {
+  const trim = (v: string | undefined): string => (v ?? '').trim();
+  const explicitUrl = trim(input.apiUrl) || trim(input.wsUrl);
+
+  if (explicitUrl) {
+    if (isDecommissionedRailwayUrl(explicitUrl)) {
+      return null;
+    }
+    const wsBase = explicitUrl.replace(/^http/i, 'ws').replace(/\/+$/, '');
+    return wsBase.endsWith('/ws/quotes') ? wsBase : `${wsBase}/ws/quotes`;
+  }
+
+  const hostname = trim(input.hostname);
+  if (!hostname || HOSTED_PRODUCTION_DOMAIN.test(hostname) || !LOCAL_DEV_HOSTS.has(hostname)) {
+    return null;
+  }
+
+  const protocol = input.protocol === 'https:' ? 'wss:' : 'ws:';
+  const port = trim(input.serverPort) || '3000';
+  return `${protocol}//${hostname}:${port}/ws/quotes`;
+}
+
 /** Polling cadence. Quotes are 15-minute delayed upstream; 15s is plenty. */
 const POLL_INTERVAL_MS = 15_000;
 
@@ -147,18 +203,13 @@ class QuoteStreamClient {
    * falls through to VITE_WS_URL because empty string is falsy after trim.
    */
   private getWebSocketUrl(): string | null {
-    const trim = (v: string | undefined): string => (v ?? '').trim();
-    const apiUrl = trim(import.meta.env.VITE_API_URL) || trim(import.meta.env.VITE_WS_URL);
-    if (!apiUrl) {
-      // Default to same host in dev (Fastify server on port 3000)
-      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const port = trim(import.meta.env.VITE_SERVER_PORT) || '3000';
-      return `${protocol}//${window.location.hostname}:${port}/ws/quotes`;
-    }
-    // Convert http(s) URL to ws(s) and avoid double-appending /ws/quotes if
-    // the env already includes the path.
-    const wsBase = apiUrl.replace(/^http/, 'ws').replace(/\/+$/, '');
-    return wsBase.endsWith('/ws/quotes') ? wsBase : `${wsBase}/ws/quotes`;
+    return resolveWebSocketUrl({
+      apiUrl: import.meta.env.VITE_API_URL,
+      wsUrl: import.meta.env.VITE_WS_URL,
+      serverPort: import.meta.env.VITE_SERVER_PORT,
+      hostname: typeof window !== 'undefined' ? window.location.hostname : '',
+      protocol: typeof window !== 'undefined' ? window.location.protocol : 'http:',
+    });
   }
 
   /**

@@ -3,7 +3,7 @@ import { useMemo } from 'react';
 const FACTOR_COUNT = 84;
 const COLS = 42;
 
-// Deterministic pseudo-random — same bar silhouette on every mount.
+// Deterministic pseudo-random: same bar silhouette on every mount.
 function seededHeights(n: number): number[] {
   const heights: number[] = [];
   let seed = 17;

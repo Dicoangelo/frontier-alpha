@@ -17,9 +17,10 @@ import { EmptyPortfolio, DataLoadError } from '@/components/shared/EmptyState';
 import { PullToRefresh } from '@/components/shared/PullToRefresh';
 import { MarketStatusStrip } from '@/components/dashboard/MarketStatusStrip';
 import { DashZone } from '@/components/dashboard/DashZone';
+import { BoundaryCoreRadarStrip } from '@/components/dashboard/BoundaryCoreRadarStrip';
 import { getDisplayName } from '@/lib/getDisplayName';
 import { type DataSource, EMPTY, wrapReal } from '@/lib/dataSource';
-import { DEMO_HOLDINGS, DEMO_CASH, DEMO_TOTAL_VALUE, DEMO_FACTORS } from '@/lib/demoFixtures';
+import { DEMO_HOLDINGS, DEMO_CASH, DEMO_FACTORS } from '@/lib/demoFixtures';
 import { aggregatePortfolioFactors } from '@/lib/aggregateFactors';
 import { useFeedStatus } from '@/hooks/useFeedStatus';
 
@@ -71,7 +72,7 @@ const EMPTY_PORTFOLIO: Portfolio = {
 
 const EMPTY_FACTORS: FactorExposure[] = [];
 
-// EMPTY_METRICS removed v1.3.2 — calculateMetrics() now returns null when
+// EMPTY_METRICS removed v1.3.2: calculateMetrics() now returns null when
 // data is too sparse, and the caller wraps in EMPTY (DataSource discriminated
 // union) instead of seeding zeros that looked real to the user.
 
@@ -86,42 +87,46 @@ function getGreeting(): string {
 // API functions
 //
 // v1.3.0: previously read `localStorage.getItem('supabase_token')` which is
-// the WRONG key — Supabase JS stores the token under `sb-{projectRef}-auth-token`.
-// Result: every authed user got a 401 and fell back to demo data, masking
-// the real portfolio. Read the live session via the supabase SDK instead;
-// it's already cached locally so this is a synchronous-feeling call.
+// the wrong key. Supabase JS stores the token under `sb-{projectRef}-auth-token`.
+// Also gates unauthenticated visitors directly to paper-demo holdings so guest
+// loads never fire a doomed 401 request to `/api/v1/portfolio`.
 async function fetchPortfolio(): Promise<Portfolio | null> {
-  let signedIn = false;
+  const session = useAuthStore.getState().session;
+  if (!session?.access_token) {
+    return getDemoPortfolio();
+  }
+
+  let signedIn = true;
   try {
     const { data: sessionData } = await supabase.auth.getSession();
-    const token = sessionData.session?.access_token;
+    const token = sessionData.session?.access_token ?? session.access_token;
     signedIn = Boolean(token);
+    if (!token) {
+      return getDemoPortfolio();
+    }
     const response = await fetch('/api/v1/portfolio', {
       headers: {
-        'Authorization': token ? `Bearer ${token}` : '',
+        'Authorization': `Bearer ${token}`,
         'Content-Type': 'application/json',
       },
     });
 
     if (!response.ok) {
       if (response.status === 401) {
-        // Not authenticated — fall back to demo portfolio
-        return getDemoPortfolio();
+        return null;
       }
       throw new Error(`Portfolio fetch failed: ${response.status}`);
     }
 
     const json = await response.json();
-    // Server returns { success, data: { positions, cash, totalValue, ... }, meta }
-    // — unwrap the envelope. Falls back to .portfolio (legacy shape) or the raw
-    // body so callers and tests stay tolerant.
+    // Server returns { success, data: { positions, cash, totalValue, ... }, meta }.
+    // Unwrap the envelope with fallbacks for legacy shapes.
     return (json.data || json.portfolio || json) as Portfolio;
   } catch (error) {
     console.error('Failed to fetch portfolio:', error);
     // A signed-in user whose fetch failed (404 on a fresh account, 5xx, network)
-    // must NEVER see the $125K demo fixture under a LIVE badge — that is what
-    // every new account saw in production. Return null so the caller renders
-    // the honest empty state; demo data is for anonymous visitors only.
+    // must never see demo fixture holdings under a LIVE badge. Return null so
+    // the caller renders the honest empty state.
     return signedIn ? null : getDemoPortfolio();
   }
 }
@@ -154,7 +159,7 @@ async function fetchFactors(symbols: string[]): Promise<FactorExposure[]> {
 /**
  * Compute Risk Metrics, or `null` when factor data is too sparse to derive
  * an honest answer. v1.3.2: previously fell back to vol=0.18 / beta=1.0
- * defaults when factors were missing — that surfaced "Sharpe 0.28 ·
+ * defaults when factors were missing, which surfaced "Sharpe 0.28 ·
  * Drawdown -27%" looking like real numbers for a fresh single-position
  * account whose factors hadn't been computed yet. Now the caller wraps the
  * result in `EMPTY` instead, and the RiskMetrics component shows its
@@ -169,7 +174,7 @@ function calculateMetrics(portfolio: Portfolio, factors: FactorExposure[]): Risk
   }
 
   // Need both market AND volatility factors to compute honest metrics.
-  // Without them we'd be inventing values — show the empty state instead.
+  // Without them we would be inventing values, so show the empty state instead.
   const marketFactor = factors.find(f => f.factor === 'market');
   const volFactor = factors.find(f => f.factor === 'volatility');
   if (!marketFactor || !volFactor) {
@@ -244,15 +249,34 @@ function generateInsight(factors: FactorExposure[]): string {
   return insights.slice(0, 3).join(' ');
 }
 
-// Demo data for unauthenticated users — sourced from the shared golden-state
-// fixtures so the Dashboard preview matches the Portfolio page exactly.
+// Demo data for unauthenticated users, sourced from the shared golden-state
+// fixtures with totalValue and weights strictly derived from holdings + cash
+// so Portfolio Overview, Weight Allocation, and Holdings always match to the dollar.
+function computePortfolioTotals(positions: Position[], cash: number): {
+  positions: Position[];
+  totalValue: number;
+} {
+  const safeCash = Math.max(0, cash);
+  const positionsTotal = positions.reduce((sum, p) => sum + p.shares * p.currentPrice, 0);
+  const totalValue = positionsTotal + safeCash;
+  const normalizedPositions = positions.map((p) => ({
+    ...p,
+    weight: totalValue > 0 ? (p.shares * p.currentPrice) / totalValue : 0,
+  }));
+  return { positions: normalizedPositions, totalValue };
+}
+
 function getDemoPortfolio(): Portfolio {
+  const { positions, totalValue } = computePortfolioTotals(
+    DEMO_HOLDINGS.map((h) => ({ ...h })),
+    DEMO_CASH
+  );
   return {
     id: 'demo',
     name: 'Demo Portfolio',
-    positions: DEMO_HOLDINGS.map((h) => ({ ...h })),
+    positions,
     cash: DEMO_CASH,
-    totalValue: DEMO_TOTAL_VALUE,
+    totalValue,
     currency: 'USD',
   };
 }
@@ -281,6 +305,7 @@ function QuickAction({ to, icon, label }: { to: string; icon: React.ReactNode; l
 export function Dashboard() {
   const navigate = useNavigate();
   const user = useAuthStore((s) => s.user);
+  const session = useAuthStore((s) => s.session);
   const [portfolio, setPortfolio] = useState<Portfolio>(EMPTY_PORTFOLIO);
   const [factors, setFactors] = useState<FactorExposure[]>(EMPTY_FACTORS);
   const [metrics, setMetrics] = useState<DataSource<RiskMetricsData>>(EMPTY);
@@ -303,13 +328,12 @@ export function Dashboard() {
       // Fetch portfolio
       let portfolioData = await fetchPortfolio();
       // v1.3.1: read auth state from authStore (already hydrated via US-003
-      // isReady gate before this hook fires) — wrong-key localStorage check
-      // was always returning false and forcing demo data even for authed users.
+      // isReady gate before this hook fires).
       const isAuthenticated = Boolean(useAuthStore.getState().session);
 
       // If empty portfolio, seed from imported_symbols (welcome handoff)
       // or analyze_symbols (raw landing flow). Authenticated users with no
-      // positions see the empty state — never synthesized demo numbers.
+      // positions see the empty state, never synthesized demo numbers.
       // Unauthenticated visitors fall back to the demo portfolio so the
       // dashboard remains a useful preview surface.
       if (!portfolioData || !portfolioData.positions || portfolioData.positions.length === 0) {
@@ -354,6 +378,15 @@ export function Dashboard() {
         }
       }
 
+      if (portfolioData.positions.length > 0) {
+        const normalized = computePortfolioTotals(portfolioData.positions, portfolioData.cash);
+        portfolioData = {
+          ...portfolioData,
+          positions: normalized.positions,
+          totalValue: normalized.totalValue,
+        };
+      }
+
       setPortfolio(portfolioData);
 
       // Fetch factors for portfolio symbols
@@ -361,12 +394,10 @@ export function Dashboard() {
       const factorData = await fetchFactors(symbols);
       setFactors(factorData);
 
-      // Calculate metrics — wrap as `empty` when there are no positions
+      // Calculate metrics: wrap as `empty` when there are no positions
       // OR when factor data is too sparse to derive honest values.
       // calculateMetrics now returns null in both cases (v1.3.2). Otherwise
-      // wrap as `real`. Synthesizing zeros / CAPM defaults into the
-      // components has been the source of every "Sharpe 0.28 / Drawdown
-      // -27%" leak on fresh accounts.
+      // wrap as `real`.
       const metricsData = calculateMetrics(portfolioData, factorData);
       setMetrics(metricsData ? wrapReal(metricsData) : EMPTY);
 
@@ -376,9 +407,7 @@ export function Dashboard() {
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load portfolio');
       // Demo fallback is for UNAUTHENTICATED preview only. An authenticated
-      // user whose portfolio fetch errored (e.g. upstream quote 500) must see
-      // the honest error/empty state — the walkthrough on 2026-06-11 caught
-      // this path rendering $125K synthetic numbers under a LIVE badge.
+      // user whose portfolio fetch errored must see the honest error/empty state.
       if (useAuthStore.getState().session) {
         setPortfolio({ ...EMPTY_PORTFOLIO, id: 'user', name: 'My Portfolio' });
         setFactors(EMPTY_FACTORS);
@@ -457,10 +486,19 @@ export function Dashboard() {
 
   const today = new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
 
+  const isDemo = !session || portfolio.id === 'demo';
+  const displayTotalValue =
+    portfolio.positions.length > 0
+      ? portfolio.positions.reduce((sum, p) => sum + p.shares * p.currentPrice, 0) + portfolio.cash
+      : portfolio.totalValue;
+  const displayPortfolio: Portfolio = {
+    ...portfolio,
+    totalValue: displayTotalValue,
+  };
+
   // Show empty state if no positions. Keep the greeting + quick actions row
   // visible above so the page never feels blank, but hide every card that
-  // would otherwise render synthesized numbers (Risk Metrics, AI Insights,
-  // Holdings, Equity curve).
+  // would otherwise render synthesized numbers.
   if (portfolio.positions.length === 0 && portfolio.id !== 'demo') {
     return (
       <PullToRefresh onRefresh={loadPortfolioData} className="min-h-screen">
@@ -468,13 +506,31 @@ export function Dashboard() {
           className="space-y-6 transition-opacity duration-300 ease-out pt-6"
           style={{ opacity: contentVisible ? 1 : 0 }}
         >
-          {/* Hero Header — Greeting + Quick Actions (kept visible per US-005) */}
+          {/* Hero Header: Greeting + Quick Actions (kept visible per US-005) */}
           <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4 animate-fade-in-up" style={{ animationFillMode: 'both' }}>
             <div>
-              <h1 className="text-2xl lg:text-3xl font-bold">
-                <span className="text-gradient-brand">{getGreeting()}</span>
-                <span className="text-[var(--color-text)]">, {getDisplayName(user?.email)}</span>
-              </h1>
+              <div className="flex items-center gap-2.5 flex-wrap">
+                <h1 className="text-2xl lg:text-3xl font-bold">
+                  <span className="text-gradient-brand">{getGreeting()}</span>
+                  <span className="text-[var(--color-text)]">, {getDisplayName(user?.email)}</span>
+                </h1>
+                {!session && (
+                  <div className="inline-flex items-center gap-2">
+                    <span
+                      data-testid="paper-demo-badge"
+                      className="mono text-[10px] font-semibold tracking-[0.18em] uppercase px-2 py-0.5 rounded-full border border-amber-500/40 bg-amber-500/10 text-[var(--color-warning)]"
+                    >
+                      Paper Demo
+                    </span>
+                    <Link
+                      to="/login"
+                      className="mono text-[10px] font-semibold tracking-[0.16em] uppercase px-2.5 py-0.5 rounded-full border border-[var(--color-border)] text-[var(--color-accent-text)] hover:border-[var(--color-accent)] hover:bg-[var(--color-accent-light)] transition-colors"
+                    >
+                      Sign In
+                    </Link>
+                  </div>
+                )}
+              </div>
               <p className="text-sm text-[var(--color-text-muted)] mt-1">{today}</p>
               <div className="flex items-center gap-2 mt-3 flex-wrap">
                 <QuickAction to="/portfolio" icon={<Plus className="w-3 h-3" />} label="Add Position" />
@@ -483,6 +539,8 @@ export function Dashboard() {
               </div>
             </div>
           </div>
+
+          <BoundaryCoreRadarStrip />
 
           <div className="animate-fade-in-up" style={{ animationDelay: '50ms', animationFillMode: 'both' }}>
             <EmptyPortfolio onAddPosition={() => navigate('/portfolio')} />
@@ -504,13 +562,31 @@ export function Dashboard() {
         data-testid="visual-dashboard-ready"
       >
 
-        {/* Hero Header — Greeting + Quick Actions + Live Status */}
+        {/* Hero Header: Greeting + Paper Demo badge + Quick Actions + Live Status */}
         <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4 animate-fade-in-up" style={{ animationFillMode: 'both' }}>
           <div>
-            <h1 className="text-2xl lg:text-3xl font-bold">
-              <span className="text-gradient-brand">{getGreeting()}</span>
-              <span className="text-[var(--color-text)]">, {getDisplayName(user?.email)}</span>
-            </h1>
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <h1 className="text-2xl lg:text-3xl font-bold">
+                <span className="text-gradient-brand">{getGreeting()}</span>
+                <span className="text-[var(--color-text)]">, {getDisplayName(user?.email)}</span>
+              </h1>
+              {!session && (
+                <div className="inline-flex items-center gap-2">
+                  <span
+                    data-testid="paper-demo-badge"
+                    className="mono text-[10px] font-semibold tracking-[0.18em] uppercase px-2 py-0.5 rounded-full border border-amber-500/40 bg-amber-500/10 text-[var(--color-warning)]"
+                  >
+                    Paper Demo
+                  </span>
+                  <Link
+                    to="/login"
+                    className="mono text-[10px] font-semibold tracking-[0.16em] uppercase px-2.5 py-0.5 rounded-full border border-[var(--color-border)] text-[var(--color-accent-text)] hover:border-[var(--color-accent)] hover:bg-[var(--color-accent-light)] transition-colors"
+                  >
+                    Sign In
+                  </Link>
+                </div>
+              )}
+            </div>
             <p className="text-sm text-[var(--color-text-muted)] mt-1">{today}</p>
             {/* Quick action pills */}
             <div className="flex items-center gap-2 mt-3 flex-wrap">
@@ -520,9 +596,7 @@ export function Dashboard() {
             </div>
           </div>
 
-          {/* Live status pill — glass morphism. min-w + tabular-nums + reserved
-              timestamp slot prevents header CLS when first quote arrives and
-              when seconds tick (digit width swap). */}
+          {/* Live status pill (glass morphism) */}
           <div
             className="glass-slab rounded-full px-4 py-2 flex items-center gap-2 self-start flex-shrink-0 min-w-[168px] h-9"
           >
@@ -545,50 +619,55 @@ export function Dashboard() {
             >
               {lastUpdate
                 ? lastUpdate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
-                : ' '}
+                : ' '}
             </span>
           </div>
         </div>
 
-        {/* Primary zone — portfolio value + equity curve (2x weight) */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 lg:gap-5 animate-fade-in-up" style={{ animationDelay: '50ms', animationFillMode: 'both' }}>
+        {/* Live BoundaryCore v0.5.0 Spectral Contagion & Factor Crowding strip */}
+        <BoundaryCoreRadarStrip />
+
+        {/* Primary zone: portfolio value + equity curve (7/12) and holdings + weights (5/12) */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-5 animate-fade-in-up" style={{ animationDelay: '50ms', animationFillMode: 'both' }}>
           <DashZone
             id="overview"
             title="Portfolio Overview"
             subtitle="Total value · PnL · Allocation"
             weight="primary"
-            className="lg:col-span-2"
+            className="lg:col-span-7"
           >
             <div data-tour="portfolio-overview" className="min-h-[260px]">
-              <PortfolioOverview portfolio={portfolio} />
+              <PortfolioOverview portfolio={displayPortfolio} isDemo={isDemo} />
             </div>
-            {/* min-h reserves canvas + chrome (h-64 canvas + ~120px chrome)
-                so EquityCurve's ResizeObserver can't reflow neighbors. */}
+            {/* min-h reserves canvas + chrome so EquityCurve's ResizeObserver cannot reflow neighbors. */}
             <div data-tour="equity-curve" className="mt-5 min-h-[420px]">
-              <EquityCurve portfolioValue={portfolio.totalValue} />
+              <EquityCurve portfolioValue={displayTotalValue} />
             </div>
           </DashZone>
 
-          {/* Secondary zone — positions + weights (1x weight) */}
+          {/* Secondary zone: positions + weights */}
           <DashZone
             id="allocation"
             title="Holdings & Weights"
             subtitle="Positions · Allocation"
             weight="secondary"
-            className="lg:col-span-1"
+            className="lg:col-span-5"
           >
-            {/* WeightAllocation donut SVG — reserve donut box so the SVG
-                can't pop secondary column up when positions stream. */}
+            {/* WeightAllocation donut SVG */}
             <div data-tour="weight-allocation" className="min-h-[260px]">
-              <WeightAllocation positions={portfolio.positions} totalValue={portfolio.totalValue} />
+              <WeightAllocation
+                positions={displayPortfolio.positions}
+                totalValue={displayTotalValue}
+                cash={displayPortfolio.cash}
+              />
             </div>
-            <div data-tour="positions" className="mt-5 min-h-[320px]">
-              <PositionList positions={portfolio.positions} quotes={quotes} />
+            <div data-tour="positions" className="mt-5 min-h-[260px]">
+              <PositionList positions={displayPortfolio.positions} quotes={quotes} compact />
             </div>
           </DashZone>
         </div>
 
-        {/* Tertiary zone — collapsible analytics */}
+        {/* Tertiary zone: collapsible analytics */}
         <DashZone
           id="analytics"
           title="Analytics & Insight"
@@ -597,8 +676,8 @@ export function Dashboard() {
           collapsible
           className="animate-fade-in-up"
         >
-          {/* Tertiary tiles — match skeleton min-h so async cognitive-insight
-              fetch can't push the page footer when it lands. */}
+          {/* Tertiary tiles: match skeleton min-h so async cognitive-insight
+              fetch cannot push the page footer when it lands. */}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
             <div data-tour="factors" className="min-h-[280px]">
               <FactorExposures factors={factors} insight={insight} />

@@ -4,6 +4,7 @@ import type { Portfolio } from '@/types';
 
 interface PortfolioOverviewProps {
   portfolio: Portfolio;
+  isDemo?: boolean;
 }
 
 export function useCountUp(target: number, duration = 800) {
@@ -91,7 +92,6 @@ function StatCard({
           }}
         >
           {prefix}
-          {value < 0 ? '-' : ''}
           <span ref={countRef}>0</span>
           {suffix}
         </p>
@@ -100,9 +100,14 @@ function StatCard({
   );
 }
 
-export function PortfolioOverview({ portfolio }: PortfolioOverviewProps) {
+export function PortfolioOverview({ portfolio, isDemo = false }: PortfolioOverviewProps) {
   const stats = useMemo(() => {
-    const totalValue = portfolio.totalValue;
+    const positionsValue = portfolio.positions.reduce(
+      (sum, p) => sum + p.shares * p.currentPrice,
+      0
+    );
+    const totalValue =
+      portfolio.positions.length > 0 ? positionsValue + portfolio.cash : portfolio.totalValue;
     const totalPnL = portfolio.positions.reduce((sum, p) => sum + p.unrealizedPnL, 0);
     const costBasis = totalValue - totalPnL;
     const pnlPercent = costBasis !== 0 ? (totalPnL / costBasis) * 100 : 0;
@@ -129,7 +134,7 @@ export function PortfolioOverview({ portfolio }: PortfolioOverviewProps) {
           Portfolio
         </p>
         <p className="text-[10px] mono tracking-[0.3em] uppercase text-theme-muted">
-          Live
+          {isDemo ? 'Paper Demo' : 'Live'}
         </p>
       </div>
 
@@ -143,7 +148,7 @@ export function PortfolioOverview({ portfolio }: PortfolioOverviewProps) {
             $<span ref={heroCountRef}>0</span>
           </p>
 
-          {/* Daily change pill — type-rail pattern */}
+          {/* Daily change pill (type-rail pattern) */}
           <span
             className="glass-slab-floating relative inline-flex items-center gap-1.5 pl-4 pr-3 py-1 rounded-full text-xs font-semibold tabular-nums overflow-hidden before:content-[''] before:absolute before:left-0 before:top-0 before:bottom-0 before:w-[3px]"
             style={{
@@ -196,7 +201,7 @@ export function PortfolioOverview({ portfolio }: PortfolioOverviewProps) {
           label="Return"
           value={stats.pnlPercent}
           isPositive={stats.pnlPercent >= 0}
-          prefix={stats.pnlPercent >= 0 ? '+' : ''}
+          prefix={stats.pnlPercent >= 0 ? '+' : '-'}
           suffix="%"
           icon={
             stats.pnlPercent >= 0 ? (

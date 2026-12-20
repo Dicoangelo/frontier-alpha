@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
   DarwinImmunePanel,
   type DarwinRegimePayload,
@@ -7,6 +9,9 @@ import {
   type SpectralRadarApiReport,
 } from './DarwinImmunePanel';
 import darwinPanelSource from './DarwinImmunePanel.tsx?raw';
+import { CVRF } from '@/pages/CVRF';
+import cvrfSource from '@/pages/CVRF.tsx?raw';
+import { useAuthStore } from '@/stores/authStore';
 
 function makeRegimePayload(capitalUsd: number): DarwinRegimePayload {
   const holdingsSpec = [
@@ -1587,5 +1592,66 @@ describe('DarwinImmunePanel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'HAR-RV' }));
     fireEvent.click(screen.getByRole('button', { name: /Dry-Run Paper Rebalance Blotter/i }));
     expect(container.textContent ?? '').not.toContain('\u2014');
+  });
+
+  it('renders CVRF / BoundaryCore page cleanly for unauthenticated guests with zero em dashes and no auth requests', async () => {
+    expect(cvrfSource).not.toContain('\u2014');
+
+    const prevState = useAuthStore.getState();
+    useAuthStore.setState({
+      isReady: true,
+      initialized: true,
+      session: null,
+      user: null,
+      subscription: null,
+    });
+
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+
+    try {
+      const { container, unmount } = render(
+        <QueryClientProvider client={queryClient}>
+          <MemoryRouter initialEntries={['/boundary']}>
+            <CVRF />
+          </MemoryRouter>
+        </QueryClientProvider>
+      );
+
+      expect(screen.getByTestId('boundary-control-header')).toHaveTextContent(
+        'Metaventions BoundaryCore v0.5.0 & CVRF Control Center'
+      );
+      expect(screen.getByTestId('boundary-seal-mode-badge')).toHaveTextContent(
+        'Paper Trading | Ed25519 + ML-DSA-65'
+      );
+      expect(screen.getByTestId('boundary-jump-pills')).toHaveTextContent('Spectral Radar');
+      expect(screen.getByTestId('boundary-jump-pills')).toHaveTextContent('Silent Collapse Tomography');
+      expect(screen.getByTestId('boundary-jump-pills')).toHaveTextContent('POLYTOPE-ORACLE');
+      expect(screen.getByTestId('boundary-jump-pills')).toHaveTextContent('Belief Ledger');
+      expect(screen.getByTestId('belief-ledger-guest-card')).toBeInTheDocument();
+
+      await waitFor(() => {
+        expect(screen.getByTestId('spectral-radar-panel')).toBeInTheDocument();
+        expect(screen.getByTestId('phase2b-svg-gauge')).toBeInTheDocument();
+        expect(screen.getByTestId('spectral-seal-badge')).toHaveTextContent('Ed25519 Verified');
+        expect(screen.getByTestId('tomography-verdict-badge')).toHaveTextContent('COMMIT_ALLOWED');
+      });
+
+      const calledUrls = fetchMock.mock.calls.map(([url]) => String(url));
+      expect(calledUrls.some((u) => u.includes('/api/v1/cvrf'))).toBe(false);
+      expect(calledUrls.some((u) => u.includes('/api/v1/billing'))).toBe(false);
+      expect(container.textContent ?? '').not.toContain('\u2014');
+      unmount();
+    } finally {
+      useAuthStore.setState({
+        isReady: prevState.isReady,
+        initialized: prevState.initialized,
+        session: prevState.session,
+        user: prevState.user,
+        subscription: prevState.subscription,
+      });
+      queryClient.clear();
+    }
   });
 });

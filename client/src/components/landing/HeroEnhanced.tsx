@@ -6,12 +6,13 @@ import {
   useState,
   type CSSProperties,
 } from 'react';
-import { Sparkles, Zap, LineChart } from 'lucide-react';
+import { Sparkles, Zap, LineChart, Radar } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { FactorBackdrop } from './FactorBackdrop';
 import { TypingTickerDemo } from './TypingTickerDemo';
 
 /* ─────────────────────────────────────────────────────────────────────────
- * Inline hooks — keep this component self-contained and dependency-free.
+ * Inline hooks: keep this component self-contained and dependency-free.
  * ──────────────────────────────────────────────────────────────────────── */
 
 /** Detects OS-level prefers-reduced-motion. */
@@ -150,11 +151,12 @@ function useCountUp(target: number, durationMs: number, start: boolean): number 
  * ──────────────────────────────────────────────────────────────────────── */
 
 const VALUE_PROPS: readonly string[] = [
-  'Self-improving beliefs in real time',
-  'Explainable AI on every position',
-  '140K+ data points scored per cycle',
-  'Cognitive variance reduction framework',
-  '76 factors, 12 groups, one signal',
+  '76+ quantitative factors across 12 groups',
+  'CVRF self-improving beliefs in real time',
+  'Dead-Salmon BH-FDR + Crowding Quarantine (R0 = 0)',
+  'BoundaryCore v0.5.0 Spectral Contagion Radar',
+  'POLYTOPE-ORACLE L2 shadow ledger',
+  'Ed25519 ForensicSeal (paperTradingOnly: true)',
 ] as const;
 
 interface TickerSymbol {
@@ -192,9 +194,18 @@ interface MetricTile {
 }
 
 const METRICS: readonly MetricTile[] = [
-  { label: 'Factors', target: 80, suffix: '+', durationMs: 1400, Icon: Sparkles },
+  { label: 'Factors', target: 76, suffix: '+', durationMs: 1400, Icon: Sparkles },
   { label: 'Data Points', target: 140000, suffix: '+', format: 'compact', durationMs: 1800, Icon: LineChart },
   { label: 'Inference', target: 2, prefix: '<', suffix: 's', durationMs: 1100, Icon: Zap },
+] as const;
+
+const V2_CAPABILITY_CHIPS: readonly string[] = [
+  'BoundaryCore v0.5.0',
+  'Dead-Salmon BH-FDR',
+  'Crowding R0 = 0',
+  'POLYTOPE-ORACLE L2',
+  'Ed25519 ForensicSeal',
+  'paperTradingOnly: true',
 ] as const;
 
 /* ─────────────────────────────────────────────────────────────────────────
@@ -289,7 +300,7 @@ export function HeroEnhanced({ onAnalyze, onLoadDemo, isAnalyzing }: HeroEnhance
         }
       `}</style>
 
-      {/* Subtle floating accents — sit behind the bar grid. */}
+      {/* Subtle floating accents sit behind the bar grid. */}
       <div aria-hidden="true" className="absolute inset-0 pointer-events-none -z-10 overflow-hidden">
         <div
           className="fa-subtle-float gradient-brand-subtle absolute rounded-full blur-3xl"
@@ -328,14 +339,14 @@ export function HeroEnhanced({ onAnalyze, onLoadDemo, isAnalyzing }: HeroEnhance
       {/* Animated bar grid backdrop. */}
       <FactorBackdrop />
 
-      {/* Mouse-aware ambient glow — between backdrop and content. */}
+      {/* Mouse-aware ambient glow between backdrop and content. */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 mix-blend-screen dark:mix-blend-plus-lighter"
         style={glowStyle}
       />
 
-      <div className="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 pt-20 pb-8 sm:pt-24 sm:pb-10">
+      <div className="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 pt-28 pb-8 sm:pt-32 sm:pb-10">
         <div className="grid grid-cols-1 lg:grid-cols-[1.2fr_1fr] gap-10 lg:gap-14 items-center">
           {/* ─── LEFT: brand + headline + CTA ───────────────────────── */}
           <div className="animate-fade-in-up">
@@ -363,8 +374,8 @@ export function HeroEnhanced({ onAnalyze, onLoadDemo, isAnalyzing }: HeroEnhance
             </h1>
 
             <p className="mt-5 text-xl sm:text-2xl text-[var(--color-text-secondary)] max-w-xl leading-snug">
-              An 80-factor cognitive model that tells you{' '}
-              <em className="not-italic text-[var(--color-text)]">why</em>, not just what.
+              76+ quantitative factors, CVRF self-improving beliefs, and{' '}
+              <em className="not-italic text-[var(--color-text)]">Ed25519 ForensicSeal</em> receipts.
             </p>
 
             {/* Cycling value-prop kicker. */}
@@ -392,10 +403,17 @@ export function HeroEnhanced({ onAnalyze, onLoadDemo, isAnalyzing }: HeroEnhance
               </button>
               <button
                 onClick={onLoadDemo}
-                className="px-8 py-3 bg-[var(--color-bg-tertiary)] border border-[var(--color-border)] text-[var(--color-text-secondary)] hover:bg-[var(--color-border)] hover:border-[var(--color-accent-secondary)] hover:text-[var(--color-accent-secondary-text)] rounded-sm mono text-[10px] font-bold tracking-[0.3em] uppercase animate-press animate-lift transition-[background-color,border-color,color] duration-200 min-w-[140px]"
+                className="px-6 py-3 bg-[var(--color-bg-tertiary)] border border-[var(--color-border)] text-[var(--color-text-secondary)] hover:bg-[var(--color-border)] hover:border-[var(--color-accent-secondary)] hover:text-[var(--color-accent-secondary-text)] rounded-sm mono text-[10px] font-bold tracking-[0.25em] uppercase animate-press animate-lift transition-[background-color,border-color,color] duration-200 min-w-[140px]"
               >
                 Load Mag 7 Demo
               </button>
+              <Link
+                to="/boundary"
+                className="inline-flex items-center gap-1.5 px-4 py-3 border border-sky-400/40 bg-sky-500/10 text-sky-200 hover:bg-sky-500/20 rounded-sm mono text-[10px] font-bold tracking-[0.2em] uppercase transition-colors whitespace-nowrap"
+              >
+                <Radar className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Spectral Radar</span>
+              </Link>
             </div>
 
             {/* Keyboard hint pill */}
@@ -415,12 +433,24 @@ export function HeroEnhanced({ onAnalyze, onLoadDemo, isAnalyzing }: HeroEnhance
                 <MetricChip key={m.label} metric={m} start={startCounts} />
               ))}
             </div>
+
+            {/* v2.0.0 architecture chips */}
+            <div className="mt-4 flex flex-wrap gap-2 max-w-xl">
+              {V2_CAPABILITY_CHIPS.map((chip) => (
+                <span
+                  key={chip}
+                  className="mono text-[9px] tracking-[0.16em] uppercase px-2.5 py-1 rounded-full border border-white/10 bg-black/40 text-gray-300"
+                >
+                  {chip}
+                </span>
+              ))}
+            </div>
           </div>
 
           {/* ─── RIGHT: live demo card with sovereign halo ──────────── */}
           <div className="flex justify-center lg:justify-end">
             <div className="group relative">
-              {/* Soft sovereign halo — fades in on hover. */}
+              {/* Soft sovereign halo fades in on hover. */}
               <div
                 aria-hidden="true"
                 className="pointer-events-none absolute -inset-8 rounded-sm blur-3xl bg-[image:var(--gradient-sovereign)] opacity-0 group-hover:opacity-30 transition-opacity duration-500"
@@ -445,7 +475,7 @@ export function HeroEnhanced({ onAnalyze, onLoadDemo, isAnalyzing }: HeroEnhance
               className="fa-loop-scroll-rtl flex items-center gap-8 whitespace-nowrap py-3 px-4"
               style={{ width: 'max-content' }}
             >
-              {/* Render the feed twice for a seamless RTL loop. */}
+              {/* Render the feed twice for a continuous RTL loop. */}
               {[...TICKER_FEED, ...TICKER_FEED].map((t, i) => (
                 <TickerCell key={`${t.symbol}-${i}`} symbol={t.symbol} delta={t.delta} />
               ))}

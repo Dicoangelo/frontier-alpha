@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import { render } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import { BrowserRouter } from 'react-router-dom';
 import { Help } from './Help';
+import helpSource from './Help.tsx?raw';
 
 describe('Help - XSS Protection', () => {
   it('should escape script tags in help content', () => {
@@ -123,5 +124,48 @@ describe('Help - XSS Protection', () => {
         }
       });
     });
+  });
+});
+
+describe('Help - v2.0.0 Documentation Hub', () => {
+  it('renders v2.0.0 architecture sections, links, and zero em dashes', () => {
+    expect(helpSource).not.toContain('\u2014');
+
+    const { container } = render(
+      <BrowserRouter>
+        <Help />
+      </BrowserRouter>
+    );
+
+    expect(screen.getByTestId('help-v2-boundarycore-spectral-radar')).toBeInTheDocument();
+    expect(screen.getByTestId('help-v2-silent-collapse-tomography')).toBeInTheDocument();
+    expect(screen.getByTestId('help-v2-polytope-oracle-shadow-ledger')).toBeInTheDocument();
+    expect(screen.getByTestId('help-v2-ed25519-forensicseal')).toBeInTheDocument();
+    expect(screen.getByTestId('help-v2-cvrf-dead-salmon-fdr')).toBeInTheDocument();
+    expect(screen.getByTestId('help-v2-keyless-yahoo-failover')).toBeInTheDocument();
+
+    const auditLinks = Array.from(container.querySelectorAll('a')).filter(
+      (a) => a.getAttribute('href') === 'https://hq.metaventionsai.com/audit'
+    );
+    const horizonLinks = Array.from(container.querySelectorAll('a')).filter(
+      (a) => a.getAttribute('href') === 'https://horizon.metaventionsai.com/'
+    );
+    expect(auditLinks.length).toBeGreaterThan(0);
+    expect(horizonLinks.length).toBeGreaterThan(0);
+    expect(container.textContent ?? '').not.toContain('\u2014');
+  });
+
+  it('matches v2.0.0 modules in help search', () => {
+    render(
+      <BrowserRouter>
+        <Help />
+      </BrowserRouter>
+    );
+
+    const searchInput = screen.getByLabelText('Search help topics');
+    fireEvent.change(searchInput, { target: { value: 'Marchenko-Pastur' } });
+
+    expect(screen.getByText(/v2\.0\.0 Platform Modules/i)).toBeInTheDocument();
+    expect(screen.getByText('BoundaryCore v0.5.0 Spectral Contagion Radar')).toBeInTheDocument();
   });
 });

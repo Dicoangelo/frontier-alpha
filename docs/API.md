@@ -1,15 +1,15 @@
-# Frontier Alpha API Reference
+# Frontier Alpha API Reference (`v2.0.0`)
 
-Complete API documentation for the Frontier Alpha Cognitive Factor Intelligence Platform.
+Complete API documentation for the Frontier Alpha Cognitive Factor Intelligence Platform and Metaventions BoundaryCore `v0.5.0` engine (`34` route modules, `134` static registrations / `136` live HTTP routes synced with `schemas/arch.json`).
 
 ## Base URL
 
 | Environment | URL |
 |-------------|-----|
-| Production  | `https://frontier-alpha.vercel.app/api/v1` |
+| Production  | `https://frontier-alpha.metaventionsai.com/api/v1` |
 | Local Dev   | `http://localhost:3000/api/v1` |
 
-All endpoints are prefixed with `/api/v1` unless otherwise noted.
+All endpoints are prefixed with `/api/v1` unless otherwise noted. Public endpoints under `/api/v1/boundary/*`, `/api/v1/darwin/*`, and `/api/v1/seal/*` do not require authentication and enforce `publicRateLimit`. All analytical BoundaryCore / Darwin routes operate strictly in dry-run, paper-trading mode (`paperTradingOnly: true`, `dryRun: true`).
 
 ## Authentication
 
@@ -99,10 +99,10 @@ All responses follow a consistent envelope structure:
 
 ## Rate Limiting
 
-- Polygon.io data endpoints are subject to upstream rate limits (5 req/min on free tier).
-- Alpha Vantage endpoints are limited to 5 requests per minute, 500 per day (free tier).
-- No application-level rate limiting is currently enforced.
-- Responses from rate-limited upstream APIs fall back to mock data transparently.
+- Application-level rate limiting runs via Supabase Postgres `rate_limit_check` RPC (`src/lib/rateLimiter.ts`) with in-memory fallback.
+- Public BoundaryCore, Darwin, and Seal endpoints apply `publicRateLimit` (`src/middleware/publicRateLimit.ts`).
+- Market data failover chain: Polygon.io -> Alpaca -> **keyless Yahoo Finance** (`/v8/finance/chart` with dedicated circuit breaker) -> Alpha Vantage (25 req/day free tier).
+- Upstream 401/403 entitlement rejections surface explicitly rather than exiting silently as empty success responses.
 
 ---
 
@@ -128,7 +128,7 @@ Check the health of the API and its dependencies.
 {
   "status": "healthy",
   "timestamp": "2026-02-08T12:00:00.000Z",
-  "version": "1.0.4",
+  "version": "2.0.0",
   "environment": "production",
   "checks": {
     "api": { "status": "ok", "latencyMs": 1 },
@@ -164,7 +164,7 @@ Get a real-time quote for a single symbol.
 **Example:**
 
 ```bash
-curl https://frontier-alpha.vercel.app/api/v1/quotes/AAPL
+curl https://frontier-alpha.metaventionsai.com/api/v1/quotes/AAPL
 ```
 
 **Response:**
@@ -204,7 +204,7 @@ Get batch quotes for multiple symbols.
 **Example:**
 
 ```bash
-curl "https://frontier-alpha.vercel.app/api/v1/quotes/stream?symbols=AAPL,NVDA,MSFT"
+curl "https://frontier-alpha.metaventionsai.com/api/v1/quotes/stream?symbols=AAPL,NVDA,MSFT"
 ```
 
 **Response:**
@@ -239,7 +239,7 @@ Get the authenticated user's portfolio with current positions and values.
 
 ```bash
 curl -H "Authorization: Bearer YOUR_TOKEN" \
-  https://frontier-alpha.vercel.app/api/v1/portfolio
+  https://frontier-alpha.metaventionsai.com/api/v1/portfolio
 ```
 
 **Response:**
@@ -296,7 +296,7 @@ Run portfolio optimization using Monte Carlo simulation.
 **Example:**
 
 ```bash
-curl -X POST https://frontier-alpha.vercel.app/api/v1/portfolio/optimize \
+curl -X POST https://frontier-alpha.metaventionsai.com/api/v1/portfolio/optimize \
   -H "Content-Type: application/json" \
   -d '{
     "symbols": ["AAPL", "NVDA", "MSFT", "GOOGL", "AMZN"],
@@ -341,7 +341,7 @@ Get factor exposures for a set of symbols.
 **Example:**
 
 ```bash
-curl https://frontier-alpha.vercel.app/api/v1/portfolio/factors/AAPL,NVDA,MSFT
+curl https://frontier-alpha.metaventionsai.com/api/v1/portfolio/factors/AAPL,NVDA,MSFT
 ```
 
 **Response:**
@@ -423,7 +423,7 @@ Get CVRF episode history including the current active episode and completed epis
 **Example:**
 
 ```bash
-curl https://frontier-alpha.vercel.app/api/v1/cvrf/episodes
+curl https://frontier-alpha.metaventionsai.com/api/v1/cvrf/episodes
 ```
 
 **Response:**
@@ -467,7 +467,7 @@ Get the current CVRF belief state including factor weights and confidence levels
 **Example:**
 
 ```bash
-curl https://frontier-alpha.vercel.app/api/v1/cvrf/beliefs
+curl https://frontier-alpha.metaventionsai.com/api/v1/cvrf/beliefs
 ```
 
 **Response:**
@@ -507,7 +507,7 @@ Get the latest meta-prompt generated from the most recent CVRF cycle, including 
 **Example:**
 
 ```bash
-curl https://frontier-alpha.vercel.app/api/v1/cvrf/meta-prompt
+curl https://frontier-alpha.metaventionsai.com/api/v1/cvrf/meta-prompt
 ```
 
 **Response:**
@@ -551,7 +551,7 @@ Get the complete CVRF cycle history with performance comparisons and belief upda
 **Example:**
 
 ```bash
-curl https://frontier-alpha.vercel.app/api/v1/cvrf/history
+curl https://frontier-alpha.metaventionsai.com/api/v1/cvrf/history
 ```
 
 **Response:**
@@ -693,7 +693,7 @@ Get upcoming earnings announcements for portfolio holdings or a specified list.
 **Example:**
 
 ```bash
-curl "https://frontier-alpha.vercel.app/api/v1/earnings/upcoming?symbols=AAPL,NVDA&daysAhead=14"
+curl "https://frontier-alpha.metaventionsai.com/api/v1/earnings/upcoming?symbols=AAPL,NVDA&daysAhead=14"
 ```
 
 **Response:**
@@ -746,7 +746,7 @@ Get an earnings impact forecast for a specific symbol.
 **Example:**
 
 ```bash
-curl https://frontier-alpha.vercel.app/api/v1/earnings/forecast/NVDA
+curl https://frontier-alpha.metaventionsai.com/api/v1/earnings/forecast/NVDA
 ```
 
 **Response:**
@@ -791,7 +791,7 @@ Get historical earnings reactions for pattern analysis.
 **Example:**
 
 ```bash
-curl https://frontier-alpha.vercel.app/api/v1/earnings/history/AAPL
+curl https://frontier-alpha.metaventionsai.com/api/v1/earnings/history/AAPL
 ```
 
 **Response:**
@@ -1085,7 +1085,7 @@ Acknowledge (dismiss) a risk alert.
 
 #### ws://localhost:3000/ws/quotes
 
-Real-time quote streaming over WebSocket (available on the Fastify server, not Vercel serverless).
+Real-time quote streaming over WebSocket (available on the standalone Fastify server, not Vercel serverless). On Vercel serverless, the client polls REST immediately with `SSE_ENABLED = false`.
 
 **Subscribe:**
 
@@ -1107,6 +1107,337 @@ Real-time quote streaming over WebSocket (available on the Fastify server, not V
     "change": 1.30,
     "changePercent": 0.69,
     "timestamp": "2026-02-08T15:30:05.000Z"
+  }
+}
+```
+
+---
+
+### BoundaryCore `v0.5.0` & Darwin-Immune Routes
+
+All endpoints in this section are **public** (protected by `publicRateLimit`), CORS-enabled for Metaventions ecosystem origins (`frontier-alpha.metaventionsai.com`, `darwin.metaventionsai.com`, `hq.metaventionsai.com`, `grokbot-command-mcp.vercel.app`), and strictly read-only / paper-trading (`dryRun: true`, `paperTradingOnly: true`).
+
+#### GET /api/v1/boundary/spectral-radar
+
+Compute a preset Cross-Family Spectral Contagion & Factor Crowding Radar snapshot using the pure-TypeScript Jacobi symmetric eigensolver.
+
+**Auth:** Public
+
+**Query Parameters:**
+
+| Param | Type | Default | Description |
+|---|---|---|---|
+| `preset` | string | `"ai_stack_contagion"` | One of `ai_stack_contagion`, `orthogonal_balanced`, `rank1_collapse` |
+
+**Example:**
+
+```bash
+curl "https://frontier-alpha.metaventionsai.com/api/v1/boundary/spectral-radar?preset=ai_stack_contagion"
+```
+
+**Response (`200`):**
+
+```json
+{
+  "success": true,
+  "data": {
+    "engine": "frontier-alpha-spectral-radar-v0.5",
+    "specVersion": "BoundaryCore Spectral Radar v0.5.0",
+    "presetId": "ai_stack_contagion",
+    "presetLabel": "AI Stack Contagion",
+    "dryRun": true,
+    "paperTradingOnly": true,
+    "provesByteCommitmentOnly": true,
+    "verdict": "CONTAGION_WARNING",
+    "summary": "...",
+    "dimensions": {
+      "observations": 120,
+      "factors": 8,
+      "aspectRatioQ": 0.066667,
+      "matrixMode": "correlation"
+    },
+    "spectralMetrics": {
+      "eRank": 2.41,
+      "normalizedEffectiveDim": 0.30,
+      "principalShare": 0.62,
+      "spectralConcentration": 0.58,
+      "cSpec": 0.84,
+      "cSpecMax": 0.91,
+      "meanAbsCorrelation": 0.54,
+      "bulkNoiseSigma2": 1.0,
+      "mpLambdaMinus": 0.55,
+      "mpLambdaPlus": 1.58,
+      "lambda1": 4.96,
+      "mpExcursionRatio": 3.14,
+      "spikesAboveBulk": 1,
+      "eigenvalues": [4.96, 1.12, 0.64],
+      "spectrum": [],
+      "eigensolverConverged": true,
+      "eigensolverIterations": 42,
+      "eigensolverMaxOffDiagonal": 1e-11
+    },
+    "rmsSpreadIllusion": {
+      "currentRmsVol": 0.16,
+      "currentRmsVolPct": 16.0,
+      "baselineRmsVol": 0.15,
+      "baselineRmsVolPct": 15.0,
+      "scalarVolRatio": 1.07,
+      "scalarVolNearBaseline": true,
+      "spectralStressHigh": true,
+      "rmsSpreadIllusionDetected": true,
+      "volSpikeObserved": true,
+      "leadTimeBarsBeforeVolSpike": 18,
+      "rollingWindow": 30
+    },
+    "familyAlignments": [
+      { "familyA": "compute", "familyB": "power", "alignment": 0.91 }
+    ],
+    "rankPerDollar": [
+      {
+        "factor": "NVDA",
+        "family": "compute",
+        "allocationUsd": 15000,
+        "weightPct": 15.0,
+        "eRankWithout": 2.52,
+        "marginalEffectiveRank": -0.11,
+        "rankPerDollar": -0.000007,
+        "rankPer100kUsd": -0.73,
+        "pruneCandidate": true
+      }
+    ],
+    "pruneCandidates": [],
+    "timeline": [],
+    "sha256Digest": "hex...",
+    "evaluatedAt": "2026-12-19T22:00:00.000Z",
+    "seal": {
+      "sealId": "uuid",
+      "receiptId": "uuid",
+      "subjectType": "spectral_radar_snapshot",
+      "issuedAt": "2026-12-19T22:00:00.000Z",
+      "sealedAt": "2026-12-19T22:00:00.000Z",
+      "subjectHash": "hex...",
+      "payloadHash": "hex...",
+      "algorithm": "Ed25519",
+      "publicKey": "base64-spki-der",
+      "signature": "base64-ed25519-sig",
+      "keyMode": "persistent"
+    }
+  },
+  "meta": {
+    "timestamp": "2026-12-19T22:00:00.000Z",
+    "requestId": "req-id",
+    "latencyMs": 12,
+    "paperTradingOnly": true,
+    "provesByteCommitmentOnly": true,
+    "pqcReservedAlg": "ML-DSA-65",
+    "specVersion": "BoundaryCore Spectral Radar v0.5.0"
+  }
+}
+```
+
+#### POST /api/v1/boundary/spectral-radar
+
+Evaluate a custom return matrix, `factorSeries` dictionary, or symmetric covariance/correlation matrix (`MAX_SPECTRAL_FACTORS = 48`, `MAX_SPECTRAL_OBSERVATIONS = 2000`).
+
+**Auth:** Public
+
+**Request Body:**
+
+```json
+{
+  "preset": "optional-preset-id",
+  "factorSeries": {
+    "NVDA": [0.01, -0.02, 0.015],
+    "GLD": [0.002, 0.004, -0.001]
+  },
+  "families": { "NVDA": "ai_stack", "GLD": "macro_hedge" },
+  "allocationsUsd": { "NVDA": 50000, "GLD": 50000 },
+  "standardize": true,
+  "annualize": true,
+  "rollingWindow": 30
+}
+```
+
+Alternative matrix inputs accepted: `returns: number[][]` (observations x factors) or `matrix: number[][]` with `isCovariance: boolean`, `observations: number`, and `factorNames: string[]`. Returns `400 VALIDATION_ERROR` for malformed inputs via `SpectralValidationError`.
+
+---
+
+#### GET /api/v1/boundary/tomography (alias: GET /api/v1/darwin/tomography)
+
+Run a Silent Collapse Tomography `v3.0` preset across all five decision-plane sensors (`SVDCollapseSensor`, `ConstraintRankAuditor`, `AnchorDriftGuard`, `CompactionLivelockGuard` `MAST-4`, and `MissionFileGate`).
+
+**Auth:** Public
+
+**Query Parameters:**
+
+| Param | Type | Default | Description |
+|---|---|---|---|
+| `preset` | string | `"silent_rank_collapse"` | One of `healthy_regime`, `silent_rank_collapse`, `livelock_mast4`, `mission_breach` |
+
+**Response (`200`):** Returns `engine: "frontier-alpha-darwin-tomography-v3"`, `version: "3.0.0"`, `dryRun: true`, `verdict` (`COMMIT_ALLOWED` | `QUARANTINE_COLLAPSE` | `HALT_LIVELOCK_MAST4` | `VETO_MISSION_BREACH`), `triggeredGuards`, `sensors`, `resource_sink_span`, and `seal` (`subjectType: "tomography_verdict"`). `meta` includes `paperTradingOnly: true`, `provesByteCommitmentOnly: true`, `pqcReservedAlg: "ML-DSA-65"`.
+
+#### POST /api/v1/boundary/tomography (alias: POST /api/v1/darwin/tomography)
+
+Evaluate custom inputs for any subset of the five tomography sensors:
+
+```json
+{
+  "preset": "healthy_regime",
+  "svd": { "matrix": [[1, 0.1], [0.1, 1]], "isCovariance": true, "scalarPnlSeries": [0.001, 0.002, 0.001] },
+  "constraints": { "checks": [{ "id": "c1", "outcomes": [true, false, true] }] },
+  "livelock": { "events": [] },
+  "missionGate": {
+    "mission": {
+      "missionId": "paper-mission-1",
+      "allowedVenues": ["simulated"],
+      "allowedTickers": ["GLD", "XLU"],
+      "maxNotionalUsd": 25000,
+      "forbiddenSinks": ["live_broker"],
+      "requireDryRun": true
+    },
+    "proposedAction": {
+      "venue": "simulated",
+      "ticker": "GLD",
+      "notionalUsd": 10000,
+      "sink": "paper_ledger",
+      "dryRun": true
+    }
+  }
+}
+```
+
+---
+
+#### GET /api/v1/darwin/regime
+
+Compute live Phase 2B `BurstinessRegime` posture (HAR-RV volatility, Kim-Jo `B_n` burstiness, `q90` thresholds), Crowding `R0`, Dead-Salmon BH-FDR summary, and dry-run Chokepoint Barbell paper rebalance preview (`5`-minute memory cache).
+
+**Query Parameters:** `capital` (number, clamped `1000..100000000`, default `50000`), `refresh` (`"true"` to bypass cache).
+
+#### POST /api/v1/darwin/falsify
+
+Execute the Dead-Salmon BH-FDR permutation falsification gate with Score Centering and Crowding Quarantine (`R0 = 0`).
+
+**Request Body:**
+
+```json
+{
+  "adjustments": { "momentum_12m": 0.18, "quality": 0.11 },
+  "factorSeries": { "momentum_12m": [0.01, 0.02], "quality": [0.005, 0.003] },
+  "alpha": 0.05,
+  "permutations": 200,
+  "seed": 42,
+  "centerScores": true,
+  "enableCrowdingQuarantine": true,
+  "crowdingCorrCap": 0.85
+}
+```
+
+#### GET /api/v1/darwin/polytope
+
+Run a dry-run POLYTOPE-ORACLE cross-market coherence scan with Ed25519 `polytope_forecast` receipt (`capital` query param, default `100000`).
+
+#### POST /api/v1/darwin/premortem
+
+Evaluate the DARWIN-THYMUS closed-API immune commit log-odds score (`k_struct` epitope routing) and Metamorphic CEP verifier-fairness check. Emits `COMMIT_ALLOWED`, `VETOED_PRE_EXECUTION`, or `QUARANTINE_VERIFIER` with Ed25519 `premortem_verdict` receipt.
+
+**Request Body:**
+
+```json
+{
+  "actionId": "rebalance-001",
+  "epitopeKey": "momentum:earnings_window",
+  "pClean": 0.72,
+  "pAnti": 0.18,
+  "antibodyQ": 0.02,
+  "lambda": 1.0,
+  "cepWitnessPass": true,
+  "cepPerturbedPass": true,
+  "cepNullMutantPass": false
+}
+```
+
+#### GET /api/v1/darwin/shadow-ledger
+
+Run the strictly read-only POLYTOPE-ORACLE live L2 executable-depth shadow ledger against public Polymarket CLOB and Kalshi REST books (`$0` risked, `0` orders placed, `60`-second cache keyed by `clipUsd`).
+
+**Query Parameters:** `clipUsd` (`50..10000`, default `500`), `refresh` (`"1"` or `"true"` to bypass cache).
+
+#### POST /api/v1/darwin/shadow-ledger/scan
+
+Execute a custom shadow-ledger scan with optional `marketOverrides` (up to `20` venue overrides with `>= 2` legs each), `clipUsd`, and `forceRefresh`.
+
+---
+
+### ForensicSeal Cryptographic Verification Routes
+
+Public verification routes allowing any third party to verify Frontier Alpha Ed25519 receipts statelessly.
+
+#### GET /api/v1/seal/public-key
+
+Return this server's active Ed25519 verification key and explicit cryptographic scope flags.
+
+**Auth:** Public
+
+**Response (`200`):**
+
+```json
+{
+  "success": true,
+  "data": {
+    "algorithm": "Ed25519",
+    "pqcReservedAlg": "ML-DSA-65",
+    "format": "spki-der-base64",
+    "publicKey": "base64-spki-der",
+    "keyMode": "persistent",
+    "paper_trading_only": true,
+    "proves_byte_commitment_only": true
+  }
+}
+```
+
+#### POST /api/v1/seal/verify
+
+Verify an Ed25519 `SealedReceipt` against its embedded public key and, when `subject` is provided, recompute `sha256(canonicalize(subject))` against `receipt.subjectHash`.
+
+**Auth:** Public
+
+**Request Body:**
+
+```json
+{
+  "receipt": {
+    "sealId": "uuid",
+    "subjectType": "spectral_radar_snapshot",
+    "issuedAt": "2026-12-19T22:00:00.000Z",
+    "subjectHash": "hex...",
+    "algorithm": "Ed25519",
+    "publicKey": "base64-spki-der",
+    "signature": "base64-ed25519-sig",
+    "keyMode": "persistent"
+  },
+  "subject": { "...": "original payload object without seal field" }
+}
+```
+
+**Response (`200`):**
+
+```json
+{
+  "success": true,
+  "data": {
+    "valid": true,
+    "reasons": [],
+    "signedByThisServer": true,
+    "pqcReservedAlg": "ML-DSA-65",
+    "paper_trading_only": true,
+    "proves_byte_commitment_only": true,
+    "scope_and_non_leakage": {
+      "proves_byte_commitment_only": true,
+      "proves_factual_truth": false,
+      "proves_no_data_exfiltration": false,
+      "paper_trading_only": true
+    }
   }
 }
 ```

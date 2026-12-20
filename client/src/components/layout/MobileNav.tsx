@@ -15,6 +15,7 @@ import {
   Settings,
   HelpCircle,
   LineChart,
+  Radar,
 } from 'lucide-react';
 import { useState } from 'react';
 import { BottomSheet } from '@/components/shared/BottomSheet';
@@ -27,6 +28,7 @@ const mobileNavigation = [
 ];
 
 const morePages = [
+  { name: 'BoundaryCore', icon: Radar, href: '/boundary' },
   { name: 'Factors', icon: BarChart3, href: '/factors' },
   { name: 'Earnings', icon: Calendar, href: '/earnings' },
   { name: 'Optimize', icon: Sparkles, href: '/optimize' },

@@ -7,7 +7,7 @@ import type { Position, Quote } from '@/types';
 
 // Real-data sparkline rendered from 7-day daily closes.
 // Loading: thin shimmering placeholder bar.
-// Empty/failed: render nothing (the parent cell falls back to em-dash).
+// Empty/failed: render nothing (the parent cell falls back to "--").
 const Sparkline = React.memo(function Sparkline({
   closes,
   isLoading,
@@ -87,7 +87,7 @@ function useSparklineData(positions: Position[]): Map<string, SparklineEntry> {
     queries: symbols.map((symbol) => ({
       queryKey: ['quotes', symbol, 'history', 7] as const,
       queryFn: () => quotesApi.getHistoricalPrices(symbol, 7),
-      staleTime: 5 * 60 * 1000, // 5 min — daily-bar data is slow-moving
+      staleTime: 5 * 60 * 1000, // 5 min (daily-bar data is slow-moving)
       retry: 1,
     })),
   });
@@ -122,6 +122,7 @@ type SortDir = 'asc' | 'desc';
 interface PositionListProps {
   positions: Position[];
   quotes?: Map<string, Quote>;
+  compact?: boolean;
 }
 
 function pnlColor(pnl: number) {
@@ -186,7 +187,7 @@ function useQuoteFlash(quotes: Map<string, Quote> | undefined) {
   return flashMap;
 }
 
-export function PositionList({ positions, quotes }: PositionListProps) {
+export function PositionList({ positions, quotes, compact = false }: PositionListProps) {
   const [sortField, setSortField] = useState<SortField>('value');
   const [sortDir, setSortDir] = useState<SortDir>('desc');
   const flashMap = useQuoteFlash(quotes);
@@ -246,15 +247,17 @@ export function PositionList({ positions, quotes }: PositionListProps) {
     field,
     label,
     align = 'right',
+    pad = 'px-4',
   }: {
     field: SortField;
     label: string;
     align?: 'left' | 'right';
+    pad?: string;
   }) => (
     <th
       scope="col"
       onClick={() => handleSort(field)}
-      className={`py-3 px-4 font-medium text-xs uppercase tracking-wider text-[var(--color-text-muted)] cursor-pointer select-none hover:text-[var(--color-text)] transition-colors ${align === 'right' ? 'text-right' : 'text-left'}`}
+      className={`py-2.5 ${pad} font-medium text-[11px] uppercase tracking-wider text-[var(--color-text-muted)] cursor-pointer select-none whitespace-nowrap hover:text-[var(--color-text)] transition-colors ${align === 'right' ? 'text-right' : 'text-left'}`}
     >
       {label}
       <SortArrow field={field} />
@@ -262,8 +265,8 @@ export function PositionList({ positions, quotes }: PositionListProps) {
   );
 
   return (
-    <Card title="Holdings">
-      {/* Mobile sort dropdown — visible only below md */}
+    <Card title="Holdings" className={compact ? '!p-4 sm:!p-5' : ''}>
+      {/* Mobile sort dropdown (visible only below md) */}
       <div className="md:hidden mb-3 flex items-center gap-2">
         <label htmlFor="mobile-sort" className="text-xs text-[var(--color-text-muted)]">
           Sort by:
@@ -288,7 +291,7 @@ export function PositionList({ positions, quotes }: PositionListProps) {
         </select>
       </div>
 
-      {/* Mobile card layout — hidden at md and above */}
+      {/* Mobile card layout (hidden at md and above) */}
       <div className="md:hidden space-y-3">
         {sorted.map((position) => {
           const sparkline = sparklineMap.get(position.symbol.toUpperCase());
@@ -353,7 +356,7 @@ export function PositionList({ positions, quotes }: PositionListProps) {
                         className="inline-block h-3 w-16 rounded-sm bg-[var(--color-border-light)] animate-pulse-subtle"
                       />
                     ) : changePct === null ? (
-                      <span className="text-[var(--color-text-muted)]">—</span>
+                      <span className="text-[var(--color-text-muted)]">--</span>
                     ) : (
                       <Badge variant={changePct >= 0 ? 'success' : 'danger'}>
                         {changePct >= 0 ? '+' : ''}
@@ -368,8 +371,56 @@ export function PositionList({ positions, quotes }: PositionListProps) {
         })}
       </div>
 
-      {/* Desktop table layout — hidden below md */}
-      <div className="hidden md:block overflow-x-auto">
+      {/* Desktop table layout (hidden below md) */}
+      <div className="hidden md:block w-full overflow-x-auto">
+        {compact ? (
+          <table className="w-full" role="table">
+            <thead>
+              <tr className="border-b border-[var(--color-border-light)]">
+                <SortTh field="symbol" label="Symbol" align="left" pad="px-2" />
+                <SortTh field="shares" label="Shares" pad="px-2" />
+                <SortTh field="currentPrice" label="Price" pad="px-2" />
+                <SortTh field="weight" label="Weight" pad="px-2" />
+              </tr>
+            </thead>
+            <tbody>
+              {sorted.map((position) => {
+                const flash = flashMap.get(position.symbol);
+                const flashClass =
+                  flash === 'up' ? 'quote-flash-up' : flash === 'down' ? 'quote-flash-down' : '';
+                return (
+                  <tr
+                    key={`${position.symbol}-${flash ?? 'none'}`}
+                    className={`border-b border-[var(--color-border-light)] last:border-0 hover:bg-[var(--color-bg-tertiary)] transition-colors ${flashClass}`}
+                  >
+                    <td className="py-2.5 px-2 whitespace-nowrap">
+                      <div className="flex items-center gap-2">
+                        <div
+                          className="w-7 h-7 bg-[var(--color-accent)] rounded-md flex items-center justify-center text-white font-bold text-[10px] shrink-0"
+                          aria-hidden="true"
+                        >
+                          {position.symbol.slice(0, 2)}
+                        </div>
+                        <span className="mono text-xs font-semibold text-[var(--color-text)] whitespace-nowrap">
+                          {position.symbol}
+                        </span>
+                      </div>
+                    </td>
+                    <td className="py-2.5 px-2 text-right text-xs tabular-nums text-[var(--color-text)] whitespace-nowrap">
+                      {position.shares}
+                    </td>
+                    <td className="py-2.5 px-2 text-right text-xs tabular-nums text-[var(--color-text)] whitespace-nowrap">
+                      ${position.currentPrice.toFixed(2)}
+                    </td>
+                    <td className="py-2.5 px-2 text-right text-xs font-semibold tabular-nums text-[var(--color-text)] whitespace-nowrap">
+                      {(position.weight * 100).toFixed(1)}%
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        ) : (
         <table className="w-full" role="table">
           <thead>
             <tr className="border-b border-[var(--color-border-light)]">
@@ -451,7 +502,7 @@ export function PositionList({ positions, quotes }: PositionListProps) {
                         className="inline-block h-3 w-14 rounded-sm bg-[var(--color-border-light)] animate-pulse-subtle"
                       />
                     ) : changePct === null ? (
-                      <span className="text-[var(--color-text-muted)]">—</span>
+                      <span className="text-[var(--color-text-muted)]">--</span>
                     ) : (
                       <Badge variant={changePct >= 0 ? 'success' : 'danger'}>
                         {changePct >= 0 ? '+' : ''}
@@ -464,6 +515,7 @@ export function PositionList({ positions, quotes }: PositionListProps) {
             })}
           </tbody>
         </table>
+        )}
       </div>
     </Card>
   );

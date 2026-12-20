@@ -17,26 +17,30 @@ import {
   Receipt,
   LineChart,
   ScrollText,
+  Radar,
+  ArrowRight,
 } from 'lucide-react';
 
-// Route → lazy import map for hover prefetching
+// Route -> lazy import map for hover prefetching
 const routePrefetchMap: Record<string, () => Promise<unknown>> = {
-  '/':         () => import('@/pages/Dashboard'),
+  '/':          () => import('@/pages/Dashboard'),
   '/portfolio': () => import('@/pages/Portfolio'),
-  '/trade':    () => import('@/pages/Trading'),
-  '/optimize': () => import('@/pages/Optimize'),
-  '/factors':  () => import('@/pages/Factors'),
-  '/earnings': () => import('@/pages/Earnings'),
-  '/alerts':   () => import('@/pages/Alerts'),
-  '/cvrf':     () => import('@/pages/CVRF'),
-  '/ml':       () => import('@/pages/ML'),
-  '/backtest': () => import('@/pages/Backtest'),
-  '/options':  () => import('@/pages/Options'),
-  '/insights': () => import('@/pages/InsightHistory'),
-  '/social':   () => import('@/pages/Social'),
-  '/tax':      () => import('@/pages/Tax'),
-  '/settings': () => import('@/pages/Settings'),
-  '/help':     () => import('@/pages/Help'),
+  '/trade':     () => import('@/pages/Trading'),
+  '/optimize':  () => import('@/pages/Optimize'),
+  '/boundary':  () => import('@/pages/CVRF'),
+  '/radar':     () => import('@/pages/CVRF'),
+  '/factors':   () => import('@/pages/Factors'),
+  '/earnings':  () => import('@/pages/Earnings'),
+  '/alerts':    () => import('@/pages/Alerts'),
+  '/cvrf':      () => import('@/pages/CVRF'),
+  '/ml':        () => import('@/pages/ML'),
+  '/backtest':  () => import('@/pages/Backtest'),
+  '/options':   () => import('@/pages/Options'),
+  '/insights':  () => import('@/pages/InsightHistory'),
+  '/social':    () => import('@/pages/Social'),
+  '/tax':       () => import('@/pages/Tax'),
+  '/settings':  () => import('@/pages/Settings'),
+  '/help':      () => import('@/pages/Help'),
 };
 
 type NavItem = {
@@ -69,6 +73,7 @@ const navSections: NavSection[] = [
   {
     label: 'Intelligence',
     items: [
+      { name: 'BoundaryCore', icon: Radar, href: '/boundary' },
       { name: 'Factors', icon: BarChart3, href: '/factors' },
       { name: 'CVRF', icon: Brain, href: '/cvrf' },
       { name: 'ML', icon: Cpu, href: '/ml' },
@@ -101,10 +106,8 @@ export function Sidebar({ onNavigate }: SidebarProps) {
   }, []);
 
   return (
-    // `flex flex-col` keeps the DQ Score footer pinned below the nav in the
-    // normal flow; previously it was `absolute bottom-0` and overlapped the
-    // bottom Account links once the nav grew tall enough (e.g. after the
-    // v1.2.6 Backtest entry was added).
+    // `flex flex-col` keeps the BoundaryCore status footer pinned below the nav
+    // in normal flow so it never overlaps Account links.
     <aside className="fixed left-0 top-16 bottom-0 w-64 glass-slab overflow-y-auto flex flex-col">
       <nav className="p-4 space-y-6 flex-1">
         {navSections.map((section) => (
@@ -139,14 +142,29 @@ export function Sidebar({ onNavigate }: SidebarProps) {
       </nav>
 
       <div className="p-4 border-t border-theme glass-slab">
-        {/* DQ Score chip — status surface, not a CTA. The sovereign gradient is
-            demoted to a thin left rail + the numerals only (gradient text) so
-            the brand reads as a refined accent on calm glass, not a candy fill. */}
-        <div className="relative overflow-hidden p-3 rounded-sm glass-slab-floating border border-theme-light animate-press cursor-default before:absolute before:inset-y-0 before:left-0 before:w-[3px] before:bg-[image:var(--gradient-sovereign)]">
-          <p className="mono text-[10px] font-semibold tracking-[0.3em] uppercase text-theme-muted">DQ Score</p>
-          <p className="mt-0.5 text-2xl font-semibold leading-none tabular-nums bg-[image:var(--gradient-sovereign)] bg-clip-text text-transparent">0.88</p>
-          <p className="mt-1.5 mono text-[10px] tracking-[0.15em] uppercase text-theme-muted">Powered by 80+ factors</p>
-        </div>
+        {/* BoundaryCore v0.5.0 status link card */}
+        <NavLink
+          to="/boundary"
+          onClick={onNavigate}
+          onPointerEnter={() => handlePrefetch('/boundary')}
+          className="group relative block overflow-hidden p-3 rounded-sm glass-slab-floating border border-theme-light hover:border-[var(--color-accent)] transition-colors animate-press focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-accent)] before:absolute before:inset-y-0 before:left-0 before:w-[3px] before:bg-[image:var(--gradient-sovereign)]"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <p className="mono text-[10px] font-semibold tracking-[0.22em] uppercase text-theme">
+              BoundaryCore
+            </p>
+            <span className="mono text-[9px] tracking-[0.15em] uppercase px-1.5 py-0.5 rounded-sm bg-[var(--color-accent-light)] text-[var(--color-accent-text)]">
+              v0.5.0
+            </span>
+          </div>
+          <p className="mt-1.5 mono text-[10px] tracking-[0.12em] uppercase text-theme-muted">
+            Ed25519 + ML-DSA-65
+          </p>
+          <p className="mt-1 inline-flex items-center gap-1 mono text-[10px] font-medium tracking-[0.15em] uppercase text-[var(--color-accent-text)] group-hover:translate-x-0.5 transition-transform">
+            <span>Spectral Radar</span>
+            <ArrowRight className="w-3 h-3" aria-hidden="true" />
+          </p>
+        </NavLink>
       </div>
     </aside>
   );

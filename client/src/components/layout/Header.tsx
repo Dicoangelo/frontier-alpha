@@ -52,6 +52,8 @@ const pageTitleMap: Record<string, string> = {
   '/factors': 'Factors',
   '/earnings': 'Earnings',
   '/alerts': 'Alerts',
+  '/boundary': 'BoundaryCore',
+  '/radar': 'BoundaryCore',
   '/cvrf': 'CVRF',
   '/ml': 'ML',
   '/options': 'Options',
@@ -72,7 +74,7 @@ export function Header({ onMenuClick, onHelpClick }: HeaderProps) {
   const pageTitle = pageTitleMap[location.pathname] || '';
   const { data: quote, isLoading: isQuoteLoading } = useHeaderQuote();
   const quoteUp = quote ? quote.changePercent >= 0 : true;
-  // Feed pill reads the real transport (see useFeedStatus) — it used to be a
+  // Feed pill reads the real transport (see useFeedStatus). It used to be a
   // hardcoded "Live" that stayed green through every outage.
   const feed = useFeedStatus();
 
@@ -137,6 +139,37 @@ export function Header({ onMenuClick, onHelpClick }: HeaderProps) {
         </div>
 
         <div className="flex items-center gap-2 sm:gap-3">
+          {/* Metaventions Ecosystem links (desktop wide) */}
+          <nav
+            aria-label="Metaventions ecosystem"
+            className="hidden xl:flex items-center gap-1 pr-2 mr-1 border-r border-theme"
+          >
+            <a
+              href="https://hq.metaventionsai.com/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="px-2 py-1 rounded-sm mono text-[10px] tracking-[0.2em] uppercase text-theme-muted hover:text-[var(--color-accent-text)] hover:bg-[var(--color-bg-tertiary)] transition-colors"
+            >
+              HQ
+            </a>
+            <a
+              href="https://horizon.metaventionsai.com/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="px-2 py-1 rounded-sm mono text-[10px] tracking-[0.2em] uppercase text-theme-muted hover:text-[var(--color-accent-text)] hover:bg-[var(--color-bg-tertiary)] transition-colors"
+            >
+              Horizon
+            </a>
+            <a
+              href="https://hq.metaventionsai.com/audit"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="px-2 py-1 rounded-sm mono text-[10px] tracking-[0.2em] uppercase text-theme-muted hover:text-[var(--color-accent-text)] hover:bg-[var(--color-bg-tertiary)] transition-colors"
+            >
+              Auditor
+            </a>
+          </nav>
+
           {/* Live delayed index quote (default SPY) */}
           {!(quote == null && !isQuoteLoading) && (
             <div
@@ -194,7 +227,7 @@ export function Header({ onMenuClick, onHelpClick }: HeaderProps) {
               aria-hidden="true"
             />
             {/* Text uses --color-live, not the brand teal: #00FFC6 renders at
-                1.30:1 on a light card. The dot above keeps the brand teal —
+                1.30:1 on a light card. The dot above keeps the brand teal since
                 it is decorative, so the contrast floor does not apply. */}
             <span
               className="text-[9px] mono tracking-[0.4em] uppercase"

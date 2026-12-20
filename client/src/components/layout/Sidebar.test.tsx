@@ -48,4 +48,23 @@ describe('Sidebar accessibility', () => {
     renderSidebar('/');
     expect(screen.getByRole('navigation')).toBeInTheDocument();
   });
+
+  it('exposes BoundaryCore in Intelligence nav and v0.5.0 footer without hardcoded DQ Score', () => {
+    renderSidebar('/');
+    const boundaryLinks = screen.getAllByRole('link', { name: /boundarycore/i });
+    expect(boundaryLinks.length).toBeGreaterThanOrEqual(2);
+    for (const link of boundaryLinks) {
+      expect(link).toHaveAttribute('href', '/boundary');
+    }
+    expect(screen.getByText('v0.5.0')).toBeInTheDocument();
+    expect(screen.getByText(/Ed25519 \+ ML-DSA-65/i)).toBeInTheDocument();
+    expect(screen.queryByText(/DQ Score/i)).not.toBeInTheDocument();
+    expect(screen.queryByText('0.88')).not.toBeInTheDocument();
+  });
+
+  it('marks BoundaryCore active when on /boundary', () => {
+    renderSidebar('/boundary');
+    const boundaryLinks = screen.getAllByRole('link', { name: /boundarycore/i });
+    expect(boundaryLinks.some((el) => el.getAttribute('aria-current') === 'page')).toBe(true);
+  });
 });

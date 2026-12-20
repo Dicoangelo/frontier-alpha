@@ -4,8 +4,8 @@
  * `useHeaderQuote()` calls `GET /api/v1/quotes/SPY` through the shared axios
  * client (which unwraps to the JSON body, so `api.get` resolves to the
  * endpoint's `{ data: HeaderQuote }`). The tile renders only while LOADING or
- * when a real quote is present; on a failed/empty fetch it renders NOTHING —
- * no dead "—" placeholder.
+ * when a real quote is present; on a failed/empty fetch it renders NOTHING,
+ * no dead dash placeholder.
  *
  * The contract this file locks in:
  *   1. Valid SPY payload  -> "SPY" + price + change%, colored up/down.
@@ -40,7 +40,7 @@ vi.mock('@/stores/authStore', () => ({
 }));
 
 // themeStore calls `window.matchMedia(...)` at module top-level, which runs at
-// import time — before the test-setup `beforeAll` installs the matchMedia
+// import time, before the test-setup `beforeAll` installs the matchMedia
 // polyfill. Mock the store to a stable toggle so the real module never loads.
 vi.mock('@/stores/themeStore', () => ({
   useThemeStore: () => ({ resolved: 'dark', toggle: vi.fn() }),
@@ -88,7 +88,7 @@ async function mockGet(impl: (url: string) => unknown) {
   const { api } = await import('@/api/client');
   (api.get as ReturnType<typeof vi.fn>).mockImplementation((url: string) => {
     if (url.startsWith('/quotes/')) return impl(url);
-    // AlertDropdown's /alerts query — keep it benign.
+    // AlertDropdown's /alerts query: keep it benign.
     return Promise.resolve({ data: [] });
   });
 }
@@ -127,7 +127,7 @@ describe('Header quote tile', () => {
     expect(screen.queryByText('+-1.24%')).not.toBeInTheDocument();
   });
 
-  it('renders nothing (no dead "—") when the quote payload is empty/null', async () => {
+  it('renders nothing (no dead dash) when the quote payload is empty/null', async () => {
     // No `data` field -> select() returns null -> tile must not render.
     await mockGet(() => Promise.resolve({ data: undefined }));
     renderHeader();
@@ -136,13 +136,13 @@ describe('Header quote tile', () => {
     await waitFor(() => {
       expect(getQuoteTile()).toBeNull();
     });
-    expect(screen.queryByText('—')).not.toBeInTheDocument();
+    expect(screen.queryByText('\u2014')).not.toBeInTheDocument();
     // The unrelated "Live" connection status still renders, proving the
     // header mounted and only the quote tile was suppressed.
     expect(screen.getByLabelText(/^Quote feed/)).toBeInTheDocument();
   });
 
-  it('renders nothing (no dead "—") when the quote query errors', async () => {
+  it('renders nothing (no dead dash) when the quote query errors', async () => {
     await mockGet(() => Promise.reject(new Error('upstream 429')));
     renderHeader();
 
@@ -152,7 +152,7 @@ describe('Header quote tile', () => {
     await waitFor(() => {
       expect(getQuoteTile()).toBeNull();
     });
-    expect(screen.queryByText('—')).not.toBeInTheDocument();
+    expect(screen.queryByText('\u2014')).not.toBeInTheDocument();
     expect(screen.getByLabelText(/^Quote feed/)).toBeInTheDocument();
   });
 
@@ -168,6 +168,26 @@ describe('Header quote tile', () => {
     });
     expect(tile).toHaveTextContent('SPY');
     expect(tile).toHaveTextContent('Loading');
-    expect(tile).not.toHaveTextContent('—');
+    expect(tile).not.toHaveTextContent('\u2014');
+  });
+
+  it('renders Metaventions ecosystem links in the header bar', async () => {
+    await mockGet(() => Promise.resolve({ data: VALID_QUOTE }));
+    renderHeader();
+
+    const ecoNav = screen.getByRole('navigation', { name: /metaventions ecosystem/i });
+    expect(ecoNav).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /^HQ$/i })).toHaveAttribute(
+      'href',
+      'https://hq.metaventionsai.com/'
+    );
+    expect(screen.getByRole('link', { name: /^Horizon$/i })).toHaveAttribute(
+      'href',
+      'https://horizon.metaventionsai.com/'
+    );
+    expect(screen.getByRole('link', { name: /^Auditor$/i })).toHaveAttribute(
+      'href',
+      'https://hq.metaventionsai.com/audit'
+    );
   });
 });

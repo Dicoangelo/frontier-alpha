@@ -1,21 +1,27 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
   ArrowDown,
   ArrowUp,
   ArrowUpDown,
+  Ban,
+  Building2,
   Check,
   ChevronDown,
   ChevronUp,
   Copy,
   Download,
   ExternalLink,
+  FileCheck2,
   FlaskConical,
   Info,
   KeyRound,
+  Lock,
   Radar,
   RefreshCw,
+  Scale,
+  ShieldAlert,
   ShieldCheck,
   X,
 } from 'lucide-react';
@@ -237,7 +243,20 @@ export interface PreMortemApiReport {
 export type ShadowVenue = 'polymarket' | 'kalshi';
 export type ShadowMarketStructure = 'BINARY_COMPLETENESS' | 'MULTI_OUTCOME_SIMPLEX';
 export type ShadowStrategy = 'BUY_ALL_ASK' | 'SELL_ALL_BID';
-export type ShadowMarketCategory = 'standard' | 'crypto' | 'econ' | 'politics' | 'macro' | 'sports';
+export type ShadowMarketCategory =
+  | 'standard'
+  | 'crypto'
+  | 'crypto_other'
+  | 'econ'
+  | 'politics'
+  | 'elections'
+  | 'finance'
+  | 'tech'
+  | 'weather'
+  | 'mentions'
+  | 'geopolitics'
+  | 'macro'
+  | 'sports';
 export type ShadowWordingRisk = 'LOW' | 'MEDIUM' | 'HIGH_BASIS_RISK';
 export type ShadowVerdict =
   | 'NET_EDGE_EXECUTABLE'
@@ -245,6 +264,40 @@ export type ShadowVerdict =
   | 'THIN_DEPTH'
   | 'NO_ARB_COHERENT'
   | 'BASIS_RISK_TRAP';
+
+export type RuleAuditFieldName =
+  | 'sourceAgency'
+  | 'cutoffTimestampUtc'
+  | 'triggerPredicate'
+  | 'voidSplitClause'
+  | 'outcomeSetHash';
+
+export interface RuleBasisAudit {
+  ruleTextSha256: string;
+  sourceAgency: string | null;
+  cutoffTimestampUtc: string | null;
+  triggerPredicate: string | null;
+  voidSplitClause: string | null;
+  outcomeSetHash: string;
+  missingFields: RuleAuditFieldName[];
+}
+
+export interface ShadowStatisticalPower {
+  alpha: number;
+  power: number;
+  zSum: number;
+  nEffAtIr015: number;
+  nEffAtIr020: number;
+  nEffAtIr025: number;
+  nEffAtIr030: number;
+}
+
+export interface ShadowCompliancePerimeter {
+  ontarioPolymarketIntlStatus: 'PROHIBITED_CLOSE_ONLY_OSC_TO_2027_07_17';
+  directKalshiCanadaStatus: 'RESTRICTED_DEALER_RAILS_ONLY';
+  kalshiDevAgreementNotice: string;
+  heartbeatWarning: string;
+}
 
 export interface ShadowLegExecution {
   outcomeLabel: string;
@@ -262,6 +315,10 @@ export interface ShadowLegExecution {
   levelsConsumed: number;
   fullyFilled: boolean;
   takerFeeUsd: number;
+  docFormulaFeeUsd?: number;
+  onChainConservativeBuyFeeUsd?: number;
+  onChainFeePenaltyUsd?: number;
+  onChainFeeShares?: number;
   feeRateApplied: number;
   baseFeeEnabled: boolean;
 }
@@ -283,15 +340,33 @@ export interface ShadowOpportunity {
   executableVwapSum: number;
   executableGrossEdgeBps: number;
   takerFeesUsd: number;
+  docFormulaFeesUsd?: number;
+  onChainConservativeBuyFeesUsd?: number;
+  onChainFeePenaltyUsd?: number;
   takerFeeBps: number;
   netEdgeBpsAfterFees: number;
   leg2DelayBps: number;
   netEdgeBpsAfterLegHaircut: number;
+  executableNetEdgeBps?: number;
   expectedNetPnlUsd: number;
   nakedLegWorstCaseLossUsd: number;
   estimatedFillProb: number;
   kellyScaleFactor: number;
+  exactBinaryKellyFraction?: number;
+  breakEvenLeg2FillProb?: number;
+  operationalCapPct?: number;
   modifiedKellyFraction: number;
+  endDateUtc?: string | null;
+  expectedHoldDays?: number;
+  cyclesPerMonth?: number;
+  modeledMonthlyReturnPct?: number;
+  negRiskPlaceholderSkipped?: boolean;
+  negRiskPlaceholderSkippedCount?: number;
+  negRiskNoToYesEdgeBps?: number | null;
+  negRiskProtocolNote?: string | null;
+  ruleAudit?: RuleBasisAudit;
+  crossVenueSkewMs?: number;
+  staleSkewFlag?: boolean;
   wordingRisk: ShadowWordingRisk;
   wordingTriggers: string[];
   crossVenueBufferRequiredBps: number;
@@ -328,10 +403,17 @@ export interface ShadowLedgerSummary {
   highWordingRiskCount: number;
   coherentCount: number;
   totalDepthScannedUsd: number;
+  totalDocFormulaFeesUsd?: number;
+  totalOnChainFeePenaltyUsd?: number;
+  onChainFeePenaltyUsd?: number;
+  negRiskPlaceholdersSkipped?: number;
+  staleSkewCount?: number;
+  maxCrossVenueSkewMs?: number;
 }
 
 export interface ShadowLedgerReport {
-  engine: 'frontier-alpha-polytope-shadow-l2-v1';
+  engine: 'frontier-alpha-polytope-shadow-l2-v2' | 'frontier-alpha-polytope-shadow-l2-v1';
+  schemaVersion?: '2.0';
   dryRun: true;
   ordersPlaced: 0;
   capitalRiskedUsd: 0;
@@ -344,6 +426,10 @@ export interface ShadowLedgerReport {
     | 'custom_override';
   asOfUtc: string;
   clipUsd: number;
+  crossVenueSkewMs?: number;
+  staleSkewFlag?: boolean;
+  statisticalPower?: ShadowStatisticalPower;
+  compliancePerimeter?: ShadowCompliancePerimeter;
   venues: {
     polymarket: ShadowVenueStatus;
     kalshi: ShadowVenueStatus;
@@ -353,6 +439,10 @@ export interface ShadowLedgerReport {
   methodologyNotes: {
     polymarketSortRule: string;
     polymarketFeeRule: string;
+    polymarketOnChainBuyFeeRule?: string;
+    negRiskAsymmetryNote?: string;
+    binaryLotteryKellyNote?: string;
+    ruleBasisParserCitation?: string;
     kalshiDualityRule: string;
     kalshiFeeRule: string;
     basisRiskCitation: string;
@@ -370,7 +460,207 @@ export interface ShadowLedgerReport {
     publicKey: string;
     signature: string;
     keyMode: 'persistent' | 'ephemeral';
+    pqcReservedAlg?: 'ML-DSA-65' | string;
   };
+}
+
+export type OntarioAllowedCategory =
+  | 'economic'
+  | 'financial'
+  | 'climate'
+  | 'equity'
+  | 'etf'
+  | 'option';
+export type OntarioAllowedVenue =
+  | 'wealthsimple_predict'
+  | 'ibkr_canada_forecastex'
+  | 'ibkr_canada_equities'
+  | 'ibkr_canada_options'
+  | 'questrade_equities';
+export type OntarioBlockedVenue = 'polymarket_intl' | 'kalshi_direct';
+export type OntarioTicketSide = 'BUY' | 'SELL' | 'YES' | 'NO';
+export type OntarioValidationVerdict =
+  | 'APPROVED_PAPER_TICKET'
+  | 'BLOCKED_BY_CSA_CIRO_91_307'
+  | 'BLOCKED_BY_MISSION_GATE';
+
+export interface OntarioComplianceViolation {
+  code: string;
+  message: string;
+  citation: string;
+}
+
+export interface OntarioComplianceResult {
+  allowed: boolean;
+  verdict: 'COMPLIANT_ONTARIO_RAIL' | 'BLOCKED_BY_CSA_CIRO_91_307';
+  jurisdiction: 'CA-ON';
+  normalizedVenue: string;
+  normalizedCategory: string;
+  matchedProhibitedKeywords: string[];
+  ruleCitations: string[];
+  violations: OntarioComplianceViolation[];
+  wordingRisk: ShadowWordingRisk;
+  wordingTriggers: string[];
+  crowdingR0: number;
+}
+
+export interface IbkrPaperOrderPayload {
+  acctId: 'PAPER_DU_ONTARIO_DRYRUN';
+  conidPlaceholder: string;
+  secType: 'OPT_EVENT_FORECASTEX' | 'STK' | 'OPT';
+  exchange: 'FORECASTX' | 'SMART';
+  currency: 'USD' | 'CAD';
+  symbol: string;
+  side: OntarioTicketSide;
+  orderType: 'LMT';
+  limitPrice: number;
+  quantity: number;
+  notionalUsd: number;
+  tif: 'DAY';
+  outsideRth: false;
+  dryRun: true;
+  paperOnly: true;
+  ordersPlaced: 0;
+}
+
+export interface WealthsimpleManualTicket {
+  executionMode: 'MANUAL_CHECKLIST_NO_PUBLIC_API';
+  apiNotice: string;
+  venue: 'wealthsimple_predict';
+  category: 'economic' | 'financial' | 'climate';
+  contractTitle: string;
+  side: OntarioTicketSide;
+  targetNotionalUsd: number;
+  limitPrice: number;
+  estimatedContracts: number;
+  manualChecklist: string[];
+  dryRun: true;
+  paperOnly: true;
+  ordersPlaced: 0;
+}
+
+export interface DualLockEvaluation {
+  certificateVersion: string;
+  pqcReservedAlg: 'ML-DSA-65' | string;
+  dualLockPassed: boolean;
+  paperOnly: true;
+  dryRun: true;
+  provesByteCommitmentOnly: true;
+  lockA: {
+    gate: 'MissionFileGate';
+    passed: boolean;
+    verdict: string;
+    missionId: string;
+    venue: string;
+    notionalUsd: number;
+    maxNotionalUsd: number;
+    violations: Array<{ code: string; message: string }>;
+  };
+  lockB: {
+    gate: 'CSA_CIRO_91_307_AND_WORDING_CROWDING';
+    passed: boolean;
+    verdict: string;
+    ruleCitations: string[];
+    wordingRisk: ShadowWordingRisk;
+    missingRuleFields: RuleAuditFieldName[];
+    crowdingR0: number;
+    violations: OntarioComplianceViolation[];
+  };
+}
+
+export interface OntarioTicketSeal {
+  sealId?: string;
+  receiptId: string;
+  subjectType?: string;
+  issuedAt?: string;
+  sealedAt: string;
+  subjectHash?: string;
+  payloadHash: string;
+  algorithm: string;
+  publicKey: string;
+  signature: string;
+  keyMode: 'persistent' | 'ephemeral' | string;
+  pqcReservedAlg?: 'ML-DSA-65' | string;
+}
+
+export interface OntarioValidatedTicketReport {
+  ticketId: string;
+  venue: string;
+  category: string;
+  symbolOrEvent: string;
+  side: OntarioTicketSide;
+  notionalUsd: number;
+  maxNotionalUsd: number;
+  limitPrice: number | null;
+  priceSource: 'live_market_data' | 'reference_fallback' | 'user_input' | 'not_applicable' | string;
+  dryRun: true;
+  paperOnly: true;
+  ordersPlaced: 0;
+  capitalRiskedUsd: 0;
+  verdict: OntarioValidationVerdict;
+  allowed: boolean;
+  executionMode:
+    | 'MANUAL_CHECKLIST_NO_PUBLIC_API'
+    | 'IBKR_CP_PAPER_ORDER_PAYLOAD'
+    | 'QUESTRADE_PAPER_ORDER_PAYLOAD'
+    | 'BLOCKED'
+    | string;
+  rationale: string;
+  compliance: OntarioComplianceResult;
+  ruleAudit: RuleBasisAudit;
+  wealthsimpleTicket: WealthsimpleManualTicket | null;
+  ibkrOrderPayload: IbkrPaperOrderPayload | null;
+  dualLock: DualLockEvaluation;
+  evaluatedAtUtc: string;
+  seal: OntarioTicketSeal;
+}
+
+export interface IbkrGatewayProbeStatus {
+  configured: boolean;
+  reachable: boolean;
+  authenticated: boolean;
+  mode: 'read_only_probe' | 'offline_paper_formatter' | string;
+  gatewayHost: string | null;
+  latencyMs: number;
+  note: string;
+}
+
+export interface OntarioRailsSnapshotReport {
+  engine: 'frontier-alpha-ontario-rails-v1';
+  jurisdiction: 'CA-ON';
+  dryRun: true;
+  paperOnly: true;
+  ordersPlaced: 0;
+  capitalRiskedUsd: 0;
+  paperTradingOnly: true;
+  provesByteCommitmentOnly: true;
+  asOfUtc: string;
+  capitalUsd: number;
+  ibkrGateway: IbkrGatewayProbeStatus;
+  complianceMetadata: {
+    regulatoryFramework: string[];
+    allowedCategories: OntarioAllowedCategory[];
+    allowedVenues: OntarioAllowedVenue[];
+    blockedVenues: OntarioBlockedVenue[];
+    blockedCategories: string[];
+    perimeter: ShadowCompliancePerimeter;
+  };
+  summary: {
+    approvedTicketsCount: number;
+    wealthsimplePredictCount: number;
+    ibkrForecastExCount: number;
+    ibkrBarbellCount: number;
+    blockedExamplesCount: number;
+    totalPaperNotionalUsd: number;
+    capitalRiskedUsd: 0;
+    ordersPlaced: 0;
+  };
+  wealthsimplePredictTickets: OntarioValidatedTicketReport[];
+  ibkrForecastExTickets: OntarioValidatedTicketReport[];
+  ibkrBarbellTickets: OntarioValidatedTicketReport[];
+  blockedExamples: OntarioValidatedTicketReport[];
+  dualLock: DualLockEvaluation;
+  seal: OntarioTicketSeal;
 }
 
 export interface ShadowLedgerApiMeta {
@@ -481,7 +771,7 @@ export interface SpectralRadarApiReport {
 
 type SpectralSealVerifyState = 'pending' | 'verified' | 'failed' | 'unverified';
 
-type PanelViewTab = 'overview' | 'shadow-ledger';
+type PanelViewTab = 'overview' | 'shadow-ledger' | 'ontario-rails';
 type FalsificationPresetId = 'dead-salmon' | 'crowded-clone' | 'orthogonal-alpha';
 type GlossaryTermId = 'har-rv' | 'kim-jo-bn' | 'bh-fdr' | 'crowding-r0';
 type SleeveFilter = 'all' | 'core-equity' | 'defensive-reserve';
@@ -566,6 +856,114 @@ function formatSignedBps(val: number): string {
 function formatExactUsd(val: number): string {
   const safe = Number.isFinite(val) ? val : 0;
   return `$${safe.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+function formatProbPct(val: number | undefined): string {
+  if (typeof val !== 'number' || !Number.isFinite(val)) return 'n/a';
+  return `${(val * 100).toFixed(1)}%`;
+}
+
+function ontarioVerdictBadgeClass(verdict: OntarioValidationVerdict): string {
+  switch (verdict) {
+    case 'APPROVED_PAPER_TICKET':
+      return 'border-emerald-400/45 bg-emerald-500/15 text-emerald-200';
+    case 'BLOCKED_BY_CSA_CIRO_91_307':
+      return 'border-rose-400/45 bg-rose-500/15 text-rose-200';
+    case 'BLOCKED_BY_MISSION_GATE':
+    default:
+      return 'border-amber-400/45 bg-amber-500/15 text-amber-200';
+  }
+}
+
+function ontarioVenueLabel(venue: string): string {
+  switch (venue) {
+    case 'wealthsimple_predict':
+      return 'Wealthsimple Predict';
+    case 'ibkr_canada_forecastex':
+      return 'IBKR CA / ForecastEx';
+    case 'ibkr_canada_equities':
+      return 'IBKR CA Equities';
+    case 'ibkr_canada_options':
+      return 'IBKR CA Options';
+    case 'questrade_equities':
+      return 'Questrade Equities';
+    case 'polymarket_intl':
+      return 'Polymarket Intl';
+    case 'kalshi_direct':
+      return 'Kalshi Direct';
+    default:
+      return venue;
+  }
+}
+
+const ONTARIO_VENUE_OPTIONS: ReadonlyArray<{ value: string; label: string }> = [
+  { value: 'ibkr_canada_forecastex', label: 'IBKR Canada / ForecastEx (event)' },
+  { value: 'wealthsimple_predict', label: 'Wealthsimple Predict (manual checklist)' },
+  { value: 'ibkr_canada_equities', label: 'IBKR Canada Equities' },
+  { value: 'ibkr_canada_options', label: 'IBKR Canada Options' },
+  { value: 'questrade_equities', label: 'Questrade Equities' },
+  { value: 'polymarket_intl', label: 'Polymarket Intl (blocked OSC)' },
+  { value: 'kalshi_direct', label: 'Kalshi Direct (restricted CA)' },
+];
+
+const ONTARIO_CATEGORY_OPTIONS: ReadonlyArray<{ value: string; label: string }> = [
+  { value: 'economic', label: 'economic' },
+  { value: 'financial', label: 'financial' },
+  { value: 'climate', label: 'climate' },
+  { value: 'equity', label: 'equity' },
+  { value: 'etf', label: 'etf' },
+  { value: 'option', label: 'option' },
+  { value: 'sports', label: 'sports (blocked 91-307)' },
+  { value: 'entertainment', label: 'entertainment (blocked 91-307)' },
+];
+
+const ONTARIO_SIDE_OPTIONS: ReadonlyArray<OntarioTicketSide> = ['YES', 'NO', 'BUY', 'SELL'];
+
+const DEFAULT_RULE_AUDIT_FIELDS: ReadonlyArray<{
+  key: RuleAuditFieldName;
+  label: string;
+}> = [
+  { key: 'sourceAgency', label: 'sourceAgency' },
+  { key: 'cutoffTimestampUtc', label: 'cutoffTimestampUtc' },
+  { key: 'triggerPredicate', label: 'triggerPredicate' },
+  { key: 'voidSplitClause', label: 'voidSplitClause' },
+  { key: 'outcomeSetHash', label: 'outcomeSetHash' },
+];
+
+function RuleAuditPillStrip({
+  audit,
+  testId,
+}: {
+  audit: RuleBasisAudit;
+  testId?: string;
+}) {
+  return (
+    <div data-testid={testId} className="flex flex-wrap items-center gap-1.5 min-w-0">
+      {DEFAULT_RULE_AUDIT_FIELDS.map(({ key, label }) => {
+        const raw = audit[key];
+        const isMissing = !raw || audit.missingFields.includes(key);
+        const displayVal =
+          key === 'outcomeSetHash' && typeof raw === 'string' && raw.length > 12
+            ? raw.slice(0, 12)
+            : raw ?? 'MISSING';
+        return (
+          <span
+            key={key}
+            className={`mono text-[9px] px-2 py-0.5 rounded border max-w-full break-all ${
+              isMissing
+                ? 'border-amber-400/40 bg-amber-500/12 text-amber-200'
+                : 'border-sky-400/30 bg-sky-500/10 text-sky-100'
+            }`}
+          >
+            <span className="text-gray-400">{label}:</span>{' '}
+            <span className={isMissing ? 'font-semibold text-amber-200' : 'text-gray-100'}>
+              {displayVal}
+            </span>
+          </span>
+        );
+      })}
+    </div>
+  );
 }
 
 const GLOSSARY_ENTRIES: ReadonlyArray<GlossaryEntry> = [
@@ -1388,12 +1786,31 @@ export function DarwinImmunePanel() {
   const [shadowError, setShadowError] = useState<string | null>(null);
   const [expandedShadowOppId, setExpandedShadowOppId] = useState<string | null>(null);
 
+  const [ontarioReport, setOntarioReport] = useState<OntarioRailsSnapshotReport | null>(null);
+  const [ontarioLoading, setOntarioLoading] = useState<boolean>(false);
+  const [ontarioRefreshing, setOntarioRefreshing] = useState<boolean>(false);
+  const [ontarioError, setOntarioError] = useState<string | null>(null);
+  const [ontarioVenue, setOntarioVenue] = useState<string>('ibkr_canada_forecastex');
+  const [ontarioCategory, setOntarioCategory] = useState<string>('economic');
+  const [ontarioSymbol, setOntarioSymbol] = useState<string>('US CPI YoY below 2.7%');
+  const [ontarioSide, setOntarioSide] = useState<OntarioTicketSide>('YES');
+  const [ontarioNotional, setOntarioNotional] = useState<string>('250');
+  const [ontarioRuleText, setOntarioRuleText] = useState<string>(
+    'Resolved per BLS official release at 2027-01-13T13:30:00Z if CPI YoY prints below 2.7%; void if release cancelled.'
+  );
+  const [ontarioValidating, setOntarioValidating] = useState<boolean>(false);
+  const [ontarioValidateError, setOntarioValidateError] = useState<string | null>(null);
+  const [ontarioValidationResult, setOntarioValidationResult] =
+    useState<OntarioValidatedTicketReport | null>(null);
+
   const falsifyAbortRef = useRef<AbortController | null>(null);
   const polytopeAbortRef = useRef<AbortController | null>(null);
   const premortemAbortRef = useRef<AbortController | null>(null);
   const tomographyAbortRef = useRef<AbortController | null>(null);
   const spectralAbortRef = useRef<AbortController | null>(null);
   const shadowAbortRef = useRef<AbortController | null>(null);
+  const ontarioAbortRef = useRef<AbortController | null>(null);
+  const ontarioValidateAbortRef = useRef<AbortController | null>(null);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const toastCounterRef = useRef<number>(0);
@@ -1579,6 +1996,46 @@ export function DarwinImmunePanel() {
   }, [activeTab, shadowClipUsd]);
 
   useEffect(() => {
+    if (activeTab !== 'ontario-rails') return;
+    ontarioAbortRef.current?.abort();
+    const controller = new AbortController();
+    ontarioAbortRef.current = controller;
+
+    setOntarioLoading(true);
+    setOntarioRefreshing(false);
+    setOntarioError(null);
+
+    fetch(`/api/v1/darwin/ontario-rails?capital=${capital}`, { signal: controller.signal })
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
+      .then(
+        (json: {
+          success?: boolean;
+          data?: OntarioRailsSnapshotReport;
+          error?: { message?: string };
+        }) => {
+          if (controller.signal.aborted) return;
+          if (json.success && json.data) {
+            setOntarioReport(json.data);
+            setOntarioError(null);
+          } else {
+            setOntarioError(json.error?.message ?? 'Ontario Rails returned invalid payload');
+          }
+        }
+      )
+      .catch((err: unknown) => {
+        if (controller.signal.aborted) return;
+        if (err instanceof Error && err.name === 'AbortError') return;
+        setOntarioError('Live Ontario Rails endpoint unavailable');
+      })
+      .finally(() => {
+        if (controller.signal.aborted) return;
+        setOntarioLoading(false);
+      });
+
+    return () => controller.abort();
+  }, [activeTab, capital]);
+
+  useEffect(() => {
     return () => {
       falsifyAbortRef.current?.abort();
       polytopeAbortRef.current?.abort();
@@ -1586,6 +2043,8 @@ export function DarwinImmunePanel() {
       tomographyAbortRef.current?.abort();
       spectralAbortRef.current?.abort();
       shadowAbortRef.current?.abort();
+      ontarioAbortRef.current?.abort();
+      ontarioValidateAbortRef.current?.abort();
       if (copyTimerRef.current) {
         clearTimeout(copyTimerRef.current);
       }
@@ -1930,6 +2389,170 @@ export function DarwinImmunePanel() {
     } catch {
       pushToast('JSONL export unavailable in this browser context.', 'warning');
     }
+  };
+
+  const handleRefreshOntarioRails = async () => {
+    ontarioAbortRef.current?.abort();
+    const controller = new AbortController();
+    ontarioAbortRef.current = controller;
+
+    setOntarioRefreshing(true);
+    setOntarioError(null);
+
+    try {
+      const response = await fetch(`/api/v1/darwin/ontario-rails?capital=${capital}`, {
+        signal: controller.signal,
+      });
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
+      }
+      const json = (await response.json()) as {
+        success?: boolean;
+        data?: OntarioRailsSnapshotReport;
+        error?: { message?: string };
+      };
+      if (controller.signal.aborted) return;
+
+      if (json.success && json.data) {
+        setOntarioReport(json.data);
+        pushToast(
+          `Ontario Rails refreshed (${json.data.summary.approvedTicketsCount} approved paper, ${json.data.summary.blockedExamplesCount} blocked, Ed25519 ${json.data.seal.receiptId.slice(0, 8)}).`,
+          'success'
+        );
+      } else {
+        setOntarioError(json.error?.message ?? 'Ontario Rails returned invalid payload');
+      }
+    } catch (err: unknown) {
+      if (controller.signal.aborted) return;
+      if (err instanceof Error && err.name === 'AbortError') return;
+      setOntarioError('Failed to refresh Ontario Rails snapshot');
+    } finally {
+      if (!controller.signal.aborted) {
+        setOntarioRefreshing(false);
+      }
+    }
+  };
+
+  const handleValidateOntarioTicket = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    ontarioValidateAbortRef.current?.abort();
+    const controller = new AbortController();
+    ontarioValidateAbortRef.current = controller;
+
+    const trimmedSymbol = ontarioSymbol.trim();
+    if (!trimmedSymbol) {
+      setOntarioValidateError('Symbol or event contract title is required.');
+      return;
+    }
+
+    const parsedNotional = Number(ontarioNotional);
+    const safeNotional =
+      Number.isFinite(parsedNotional) && parsedNotional > 0 ? parsedNotional : 250;
+
+    setOntarioValidating(true);
+    setOntarioValidateError(null);
+
+    try {
+      const response = await fetch('/api/v1/darwin/ontario-rails/validate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          venue: ontarioVenue,
+          category: ontarioCategory,
+          symbolOrEvent: trimmedSymbol,
+          side: ontarioSide,
+          notionalUsd: safeNotional,
+          maxNotionalUsd: 10000,
+          ruleText: ontarioRuleText.trim() || undefined,
+          dryRun: true,
+        }),
+        signal: controller.signal,
+      });
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
+      }
+      const json = (await response.json()) as {
+        success?: boolean;
+        data?: OntarioValidatedTicketReport;
+        error?: { message?: string };
+      };
+      if (controller.signal.aborted) return;
+
+      if (json.success && json.data) {
+        setOntarioValidationResult(json.data);
+        pushToast(
+          `Ticket validated: ${json.data.verdict} (${ontarioVenueLabel(json.data.venue)}, Ed25519 ${json.data.seal.receiptId.slice(0, 8)}).`,
+          json.data.allowed ? 'success' : 'warning'
+        );
+      } else {
+        setOntarioValidateError(
+          json.error?.message ?? 'Ticket validation returned invalid payload'
+        );
+      }
+    } catch (err: unknown) {
+      if (controller.signal.aborted) return;
+      if (err instanceof Error && err.name === 'AbortError') return;
+      setOntarioValidateError('Failed to validate ticket against Ontario Rails gate');
+    } finally {
+      if (!controller.signal.aborted) {
+        setOntarioValidating(false);
+      }
+    }
+  };
+
+  const handleExportOntarioJson = () => {
+    if (!ontarioReport) return;
+    const jsonPayload = `${JSON.stringify(ontarioReport, null, 2)}\n`;
+    const stamp = ontarioReport.asOfUtc.replace(/[:.]/g, '-');
+    const filename = `ontario-rails-${ontarioReport.capitalUsd}usd-${stamp}.json`;
+    try {
+      const blob = new Blob([jsonPayload], { type: 'application/json;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = filename;
+      anchor.rel = 'noopener';
+      document.body.appendChild(anchor);
+      anchor.click();
+      document.body.removeChild(anchor);
+      URL.revokeObjectURL(url);
+      pushToast(
+        `Exported Dual-Lock Ontario Rails JSON (${filename}, Ed25519 ${ontarioReport.seal.receiptId.slice(0, 8)}).`,
+        'success'
+      );
+    } catch {
+      pushToast('JSON export unavailable in this browser context.', 'warning');
+    }
+  };
+
+  const applyOntarioPreset = (preset: 'forecastex' | 'nfl' | 'polymarket') => {
+    setOntarioValidateError(null);
+    if (preset === 'forecastex') {
+      setOntarioVenue('ibkr_canada_forecastex');
+      setOntarioCategory('economic');
+      setOntarioSymbol('US CPI YoY below 2.7%');
+      setOntarioSide('YES');
+      setOntarioNotional('250');
+      setOntarioRuleText(
+        'Resolved per BLS official release at 2027-01-13T13:30:00Z if CPI YoY prints below 2.7%; void if release cancelled.'
+      );
+      return;
+    }
+    if (preset === 'nfl') {
+      setOntarioVenue('wealthsimple_predict');
+      setOntarioCategory('sports');
+      setOntarioSymbol('NFL Super Bowl winner');
+      setOntarioSide('YES');
+      setOntarioNotional('250');
+      setOntarioRuleText('Resolved by official NFL final score.');
+      return;
+    }
+    setOntarioVenue('polymarket_intl');
+    setOntarioCategory('economic');
+    setOntarioSymbol('Fed holds target rate in Jan');
+    setOntarioSide('YES');
+    setOntarioNotional('250');
+    setOntarioRuleText('Offshore Polymarket Intl order book contract.');
   };
 
   const buildRebalanceJson = (payload: DarwinRegimePayload): string => {
@@ -2344,6 +2967,27 @@ export function DarwinImmunePanel() {
             $0 Risked
           </span>
         </button>
+
+        <button
+          id="darwin-tab-ontario-rails"
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'ontario-rails'}
+          aria-controls="darwin-tabpanel-ontario-rails"
+          data-testid="tab-ontario-rails"
+          onClick={() => setActiveTab('ontario-rails')}
+          className={`mono text-[11px] sm:text-xs font-semibold px-3.5 py-2 rounded-lg border transition-all motion-reduce:transition-none inline-flex flex-wrap items-center gap-2 max-w-full ${FOCUS_RING_CLASS} ${
+            activeTab === 'ontario-rails'
+              ? 'border-emerald-400/75 bg-emerald-500/20 text-white shadow-[0_0_18px_-6px_rgba(16,185,129,0.7)]'
+              : 'border-white/10 bg-black/35 text-gray-300 hover:border-emerald-400/45 hover:text-white'
+          }`}
+        >
+          <Scale className="w-3.5 h-3.5 text-emerald-300 shrink-0" aria-hidden="true" />
+          <span className="break-words text-left">Ontario Rails (Wealthsimple + IBKR)</span>
+          <span className="text-[9px] uppercase tracking-[0.14em] px-1.5 py-0.5 rounded border border-purple-400/40 bg-purple-500/15 text-purple-200 shrink-0">
+            CA-ON
+          </span>
+        </button>
       </div>
 
       {/* Accessible Inline Toast Feedback Banner */}
@@ -2538,6 +3182,52 @@ export function DarwinImmunePanel() {
 
           {shadowReport && (
             <>
+              {/* Ontario / CSA-CIRO 91-307 Compliance Banner */}
+              <div
+                data-testid="shadow-compliance-banner"
+                className="rounded-xl p-3.5 border space-y-2 min-w-0"
+                style={{
+                  background:
+                    'linear-gradient(135deg, rgba(244, 63, 94, 0.08) 0%, rgba(16, 17, 27, 0.9) 55%, rgba(251, 191, 36, 0.08) 100%)',
+                  borderColor: 'rgba(251, 191, 36, 0.35)',
+                }}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <ShieldAlert className="w-4 h-4 text-amber-300 shrink-0" aria-hidden="true" />
+                    <p className="mono text-[10px] font-semibold uppercase tracking-[0.18em] text-amber-200 break-words">
+                      Ontario / CSA-CIRO 91-307 Compliance Perimeter
+                    </p>
+                  </div>
+                  <span className="mono text-[9px] uppercase tracking-[0.14em] px-2 py-0.5 rounded-full border border-rose-400/45 bg-rose-500/15 text-rose-200">
+                    {shadowReport.compliancePerimeter?.ontarioPolymarketIntlStatus ??
+                      'PROHIBITED_CLOSE_ONLY_OSC_TO_2027_07_17'}
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-2 mono text-[10px] leading-relaxed min-w-0">
+                  <div className="rounded-lg px-2.5 py-2 border border-rose-400/25 bg-black/35 text-rose-100 break-words min-w-0">
+                    <strong className="text-rose-200">OSC Polymarket Intl:</strong>{' '}
+                    Close-only through 2027-07-17. Read-only L2 monitoring only.
+                  </div>
+                  <div className="rounded-lg px-2.5 py-2 border border-amber-400/25 bg-black/35 text-amber-100 break-words min-w-0">
+                    <strong className="text-amber-200">Direct kalshi.com CA:</strong>{' '}
+                    {shadowReport.compliancePerimeter?.directKalshiCanadaStatus ??
+                      'RESTRICTED_DEALER_RAILS_ONLY'}{' '}
+                    (dealer rails required).
+                  </div>
+                  <div className="rounded-lg px-2.5 py-2 border border-purple-400/30 bg-black/35 text-purple-100 break-words min-w-0">
+                    <strong className="text-purple-200">Heartbeat Warning:</strong>{' '}
+                    {shadowReport.compliancePerimeter?.heartbeatWarning ??
+                      'Never invoke Polymarket order heartbeat on prod keys (no disable endpoint).'}
+                  </div>
+                  <div className="rounded-lg px-2.5 py-2 border border-sky-400/25 bg-black/35 text-sky-100 break-words min-w-0">
+                    <strong className="text-sky-200">Kalshi v1.1 Reuse:</strong>{' '}
+                    {shadowReport.compliancePerimeter?.kalshiDevAgreementNotice ??
+                      'API v1.1 limits raw market data reuse; derived read-only analytics only.'}
+                  </div>
+                </div>
+              </div>
+
               {/* Summary KPI Strip */}
               <div
                 data-testid="shadow-kpi-strip"
@@ -2641,6 +3331,71 @@ export function DarwinImmunePanel() {
                 </div>
               </div>
 
+              {/* v2 Deep Research Telemetry Strip + Statistical Power (N_eff) */}
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-2.5 min-w-0">
+                <div
+                  data-testid="shadow-v2-telemetry-strip"
+                  className="lg:col-span-7 rounded-xl p-3 border flex flex-wrap items-center gap-2 mono text-[10px] tabular-nums min-w-0"
+                  style={{
+                    background: 'rgba(16, 17, 27, 0.82)',
+                    borderColor: 'rgba(168, 85, 247, 0.25)',
+                  }}
+                >
+                  <span className="uppercase tracking-[0.16em] text-purple-200 font-semibold">
+                    v2 Microstructure:
+                  </span>
+                  <span className="px-2 py-0.5 rounded-full border border-rose-400/40 bg-rose-500/12 text-rose-200">
+                    On-Chain BUY Delta{' '}
+                    {formatExactUsd(
+                      shadowReport.summary.onChainFeePenaltyUsd ??
+                        shadowReport.summary.totalOnChainFeePenaltyUsd ??
+                        0
+                    )}{' '}
+                    (doc {formatExactUsd(shadowReport.summary.totalDocFormulaFeesUsd ?? 0)} |
+                    py-clob-client#326)
+                  </span>
+                  <span
+                    className={`px-2 py-0.5 rounded-full border ${
+                      shadowReport.staleSkewFlag || (shadowReport.summary.staleSkewCount ?? 0) > 0
+                        ? 'border-amber-400/45 bg-amber-500/15 text-amber-200'
+                        : 'border-emerald-400/35 bg-emerald-500/12 text-emerald-200'
+                    }`}
+                  >
+                    Skew {shadowReport.crossVenueSkewMs ?? shadowReport.summary.maxCrossVenueSkewMs ?? 0}ms
+                    {shadowReport.staleSkewFlag ? ' (STALE >250ms)' : ' (FRESH)'}
+                  </span>
+                  <span className="px-2 py-0.5 rounded-full border border-sky-400/35 bg-sky-500/12 text-sky-200">
+                    NegRisk Placeholders Skipped: {shadowReport.summary.negRiskPlaceholdersSkipped ?? 0}
+                  </span>
+                </div>
+
+                <div
+                  data-testid="shadow-neff-strip"
+                  className="lg:col-span-5 rounded-xl p-3 border flex flex-wrap items-center gap-1.5 mono text-[10px] tabular-nums min-w-0"
+                  style={{
+                    background: 'rgba(5, 5, 8, 0.72)',
+                    borderColor: 'rgba(56, 189, 248, 0.25)',
+                  }}
+                >
+                  <span className="uppercase tracking-[0.14em] text-sky-200 font-semibold mr-1">
+                    N_eff Power (alpha={shadowReport.statisticalPower?.alpha ?? 0.05},{' '}
+                    {Math.round((shadowReport.statisticalPower?.power ?? 0.8) * 100)}%):
+                  </span>
+                  <span className="px-2 py-0.5 rounded border border-white/12 bg-black/40 text-gray-200">
+                    {shadowReport.statisticalPower?.nEffAtIr015 ?? 275} @ IR=0.15
+                  </span>
+                  <span className="px-2 py-0.5 rounded border border-white/12 bg-black/40 text-gray-200">
+                    {shadowReport.statisticalPower?.nEffAtIr020 ?? 155} @ 0.20
+                  </span>
+                  <span className="px-2 py-0.5 rounded border border-white/12 bg-black/40 text-gray-200">
+                    {shadowReport.statisticalPower?.nEffAtIr025 ?? 99} @ 0.25
+                  </span>
+                  <span className="px-2 py-0.5 rounded border border-white/12 bg-black/40 text-gray-200">
+                    {shadowReport.statisticalPower?.nEffAtIr030 ?? 69} @ 0.30
+                  </span>
+                </div>
+              </div>
+
               {/* Opportunities Desktop Table */}
               <div
                 className="hidden md:block rounded-xl border overflow-hidden"
@@ -2682,93 +3437,203 @@ export function DarwinImmunePanel() {
                         </tr>
                       ) : (
                         shadowReport.opportunities.map((opp) => {
-                          const isExpanded = expandedShadowOppId === opp.id;
+                          const currentExpandedId =
+                            expandedShadowOppId === '__none__'
+                              ? null
+                              : (expandedShadowOppId ?? shadowReport.opportunities[0]?.id ?? null);
+                          const isExpanded = currentExpandedId === opp.id;
+                          const feePenalty = opp.onChainFeePenaltyUsd ?? 0;
+                          const toggleRow = () =>
+                            setExpandedShadowOppId((prev) => {
+                              const current =
+                                prev === '__none__'
+                                  ? null
+                                  : (prev ?? shadowReport.opportunities[0]?.id ?? null);
+                              return current === opp.id ? '__none__' : opp.id;
+                            });
                           return (
-                            <tr
-                              key={opp.id}
-                              data-testid={`shadow-opp-row-${opp.id}`}
-                              onClick={() =>
-                                setExpandedShadowOppId((prev) => (prev === opp.id ? null : opp.id))
-                              }
-                              className="border-b border-white/5 hover:bg-white/[0.03] transition-colors motion-reduce:transition-none cursor-pointer align-top"
-                            >
-                              <td className="py-2.5 pl-3.5 pr-2 whitespace-nowrap">
-                                <span
-                                  className={`mono text-[10px] font-semibold uppercase px-2 py-0.5 rounded border ${
-                                    opp.venue === 'polymarket'
-                                      ? 'border-purple-400/40 bg-purple-500/15 text-purple-200'
-                                      : 'border-sky-400/40 bg-sky-500/15 text-sky-200'
-                                  }`}
-                                >
-                                  {opp.venue === 'polymarket' ? 'PM' : 'KALSHI'}
-                                </span>
-                                <p className="mono text-[9px] text-gray-400 mt-1">
-                                  {opp.structure === 'MULTI_OUTCOME_SIMPLEX'
-                                    ? `SIMPLEX (${opp.outcomeCount})`
-                                    : 'BINARY'}
-                                </p>
-                              </td>
-                              <td className="py-2.5 px-2 min-w-[200px] max-w-[320px]">
-                                <p className="text-gray-100 font-medium leading-snug break-words">
-                                  {opp.question}
-                                </p>
-                                <p className="mono text-[10px] text-gray-400 mt-1 tabular-nums">
-                                  {opp.strategy} · {opp.category} · D_KL{' '}
-                                  {opp.bregmanKlDivergence.toFixed(4)}
-                                  {isExpanded ? ` · ${opp.rationale}` : ''}
-                                </p>
-                              </td>
-                              <td className="py-2.5 px-2 whitespace-nowrap">
-                                <span
-                                  className={`mono text-[10px] font-semibold px-2 py-0.5 rounded-full border ${shadowVerdictBadgeClass(
-                                    opp.verdict
-                                  )}`}
-                                >
-                                  {opp.verdict}
-                                </span>
-                              </td>
-                              <td className="py-2.5 px-2 text-right mono whitespace-nowrap tabular-nums">
-                                <span className="text-gray-300">
-                                  {formatSignedBps(opp.grossMidEdgeBps)}
-                                </span>
-                                <span className="text-gray-500 mx-1">-&gt;</span>
-                                <span
-                                  className={
-                                    opp.netEdgeBpsAfterLegHaircut > 0
-                                      ? 'font-bold text-emerald-300'
-                                      : 'font-semibold text-amber-200'
-                                  }
-                                >
-                                  {formatSignedBps(opp.netEdgeBpsAfterLegHaircut)}
-                                </span>
-                              </td>
-                              <td className="py-2.5 px-2 text-right mono text-gray-200 whitespace-nowrap tabular-nums">
-                                {formatExactUsd(opp.takerFeesUsd)}
-                                <span className="block text-[9px] text-gray-400">
-                                  {opp.takerFeeBps.toFixed(0)} bps
-                                </span>
-                              </td>
-                              <td className="py-2.5 px-2 text-right mono text-purple-200 whitespace-nowrap tabular-nums">
-                                -{opp.leg2DelayBps.toFixed(0)} bps
-                              </td>
-                              <td className="py-2.5 px-2 whitespace-nowrap">
-                                <span
-                                  className={`mono text-[10px] px-2 py-0.5 rounded-full border ${shadowWordingBadgeClass(
-                                    opp.wordingRisk
-                                  )}`}
-                                >
-                                  {opp.wordingRisk}
-                                </span>
-                                {opp.wordingTriggers.length > 0 && (
-                                  <p className="mono text-[9px] text-gray-400 mt-1 max-w-[140px] truncate">
-                                    {opp.wordingTriggers.slice(0, 3).join(', ')}
+                            <Fragment key={opp.id}>
+                              <tr
+                                data-testid={`shadow-opp-row-${opp.id}`}
+                                onClick={toggleRow}
+                                className="border-b border-white/5 hover:bg-white/[0.03] transition-colors motion-reduce:transition-none cursor-pointer align-top"
+                              >
+                                <td className="py-2.5 pl-3.5 pr-2 whitespace-nowrap">
+                                  <span
+                                    className={`mono text-[10px] font-semibold uppercase px-2 py-0.5 rounded border ${
+                                      opp.venue === 'polymarket'
+                                        ? 'border-purple-400/40 bg-purple-500/15 text-purple-200'
+                                        : 'border-sky-400/40 bg-sky-500/15 text-sky-200'
+                                    }`}
+                                  >
+                                    {opp.venue === 'polymarket' ? 'PM' : 'KALSHI'}
+                                  </span>
+                                  <p className="mono text-[9px] text-gray-400 mt-1">
+                                    {opp.structure === 'MULTI_OUTCOME_SIMPLEX'
+                                      ? `SIMPLEX (${opp.outcomeCount})`
+                                      : 'BINARY'}
                                   </p>
-                                )}
-                              </td>
-                              <td className="py-2.5 pl-2 pr-3.5 text-right mono text-rose-200 whitespace-nowrap tabular-nums">
-                                {formatExactUsd(opp.nakedLegWorstCaseLossUsd)}
-                              </td>
-                            </tr>
+                                  {opp.staleSkewFlag && (
+                                    <span className="mt-1 inline-block mono text-[9px] px-1.5 py-0.5 rounded border border-amber-400/45 bg-amber-500/15 text-amber-200">
+                                      STALE {opp.crossVenueSkewMs ?? 0}ms
+                                    </span>
+                                  )}
+                                </td>
+                                <td className="py-2.5 px-2 min-w-[210px] max-w-[330px]">
+                                  <p className="text-gray-100 font-medium leading-snug break-words">
+                                    {opp.question}
+                                  </p>
+                                  <p className="mono text-[10px] text-gray-400 mt-1 tabular-nums">
+                                    {opp.strategy} · {opp.category} · D_KL{' '}
+                                    {opp.bregmanKlDivergence.toFixed(4)}
+                                  </p>
+                                  <div className="flex flex-wrap items-center gap-1 mt-1 mono text-[9px] tabular-nums">
+                                    {typeof opp.breakEvenLeg2FillProb === 'number' && (
+                                      <span className="px-1.5 py-0.5 rounded border border-white/10 bg-black/40 text-gray-200">
+                                        q_BE {formatProbPct(opp.breakEvenLeg2FillProb)}
+                                      </span>
+                                    )}
+                                    {typeof opp.operationalCapPct === 'number' && (
+                                      <span className="px-1.5 py-0.5 rounded border border-purple-400/30 bg-purple-500/10 text-purple-200">
+                                        Cap {opp.operationalCapPct}%
+                                      </span>
+                                    )}
+                                    {typeof opp.modeledMonthlyReturnPct === 'number' && (
+                                      <span
+                                        className={`px-1.5 py-0.5 rounded border ${
+                                          opp.modeledMonthlyReturnPct > 0
+                                            ? 'border-emerald-400/35 bg-emerald-500/12 text-emerald-200'
+                                            : 'border-white/10 bg-black/40 text-gray-300'
+                                        }`}
+                                      >
+                                        {opp.modeledMonthlyReturnPct >= 0 ? '+' : ''}
+                                        {opp.modeledMonthlyReturnPct.toFixed(2)}%/mo
+                                      </span>
+                                    )}
+                                    {typeof opp.negRiskNoToYesEdgeBps === 'number' && (
+                                      <span className="px-1.5 py-0.5 rounded border border-sky-400/35 bg-sky-500/12 text-sky-200">
+                                        NO-&gt;YES {formatSignedBps(opp.negRiskNoToYesEdgeBps)} bps
+                                      </span>
+                                    )}
+                                  </div>
+                                </td>
+                                <td className="py-2.5 px-2 whitespace-nowrap">
+                                  <span
+                                    className={`mono text-[10px] font-semibold px-2 py-0.5 rounded-full border ${shadowVerdictBadgeClass(
+                                      opp.verdict
+                                    )}`}
+                                  >
+                                    {opp.verdict}
+                                  </span>
+                                </td>
+                                <td className="py-2.5 px-2 text-right mono whitespace-nowrap tabular-nums">
+                                  <span className="text-gray-300">
+                                    {formatSignedBps(opp.grossMidEdgeBps)}
+                                  </span>
+                                  <span className="text-gray-500 mx-1">-&gt;</span>
+                                  <span
+                                    className={
+                                      opp.netEdgeBpsAfterLegHaircut > 0
+                                        ? 'font-bold text-emerald-300'
+                                        : 'font-semibold text-amber-200'
+                                    }
+                                  >
+                                    {formatSignedBps(opp.netEdgeBpsAfterLegHaircut)}
+                                  </span>
+                                </td>
+                                <td className="py-2.5 px-2 text-right mono text-gray-200 whitespace-nowrap tabular-nums">
+                                  {formatExactUsd(opp.takerFeesUsd)}
+                                  <span className="block text-[9px] text-gray-400">
+                                    {opp.takerFeeBps.toFixed(0)} bps
+                                  </span>
+                                  {feePenalty > 0 && (
+                                    <span className="block text-[9px] text-rose-300">
+                                      +{formatExactUsd(feePenalty)} on-chain
+                                    </span>
+                                  )}
+                                </td>
+                                <td className="py-2.5 px-2 text-right mono text-purple-200 whitespace-nowrap tabular-nums">
+                                  -{opp.leg2DelayBps.toFixed(0)} bps
+                                </td>
+                                <td className="py-2.5 px-2 whitespace-nowrap">
+                                  <span
+                                    className={`mono text-[10px] px-2 py-0.5 rounded-full border ${shadowWordingBadgeClass(
+                                      opp.wordingRisk
+                                    )}`}
+                                  >
+                                    {opp.wordingRisk}
+                                  </span>
+                                  {opp.wordingTriggers.length > 0 && (
+                                    <p className="mono text-[9px] text-gray-400 mt-1 max-w-[140px] truncate">
+                                      {opp.wordingTriggers.slice(0, 3).join(', ')}
+                                    </p>
+                                  )}
+                                </td>
+                                <td className="py-2.5 pl-2 pr-3.5 text-right mono text-rose-200 whitespace-nowrap tabular-nums">
+                                  {formatExactUsd(opp.nakedLegWorstCaseLossUsd)}
+                                  <button
+                                    type="button"
+                                    aria-expanded={isExpanded}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      toggleRow();
+                                    }}
+                                    className={`mt-1 ml-auto flex items-center gap-0.5 mono text-[9px] text-sky-300 hover:text-sky-200 rounded ${FOCUS_RING_CLASS}`}
+                                  >
+                                    <span>{isExpanded ? 'Hide audit' : 'Rule audit'}</span>
+                                    {isExpanded ? (
+                                      <ChevronUp className="w-3 h-3" aria-hidden="true" />
+                                    ) : (
+                                      <ChevronDown className="w-3 h-3" aria-hidden="true" />
+                                    )}
+                                  </button>
+                                </td>
+                              </tr>
+                              {isExpanded && (
+                                <tr
+                                  data-testid={`shadow-opp-detail-${opp.id}`}
+                                  className="border-b border-white/10 bg-black/35"
+                                >
+                                  <td colSpan={8} className="px-3.5 py-2.5 space-y-2">
+                                    <div className="flex flex-wrap items-center gap-2 mono text-[10px] text-gray-300 tabular-nums">
+                                      <span className="text-gray-400">{opp.rationale}</span>
+                                      <span className="px-2 py-0.5 rounded border border-white/10 bg-black/40">
+                                        Doc {formatExactUsd(opp.docFormulaFeesUsd ?? opp.takerFeesUsd)} vs
+                                        On-Chain{' '}
+                                        {formatExactUsd(
+                                          opp.onChainConservativeBuyFeesUsd ?? opp.takerFeesUsd
+                                        )}{' '}
+                                        (delta +{formatExactUsd(feePenalty)})
+                                      </span>
+                                      <span className="px-2 py-0.5 rounded border border-white/10 bg-black/40">
+                                        Hold {opp.expectedHoldDays ?? 14}d ·{' '}
+                                        {(opp.cyclesPerMonth ?? 2.14).toFixed(2)} cycles/mo · Skew{' '}
+                                        {opp.crossVenueSkewMs ?? shadowReport.crossVenueSkewMs ?? 0}ms
+                                      </span>
+                                      {opp.negRiskPlaceholderSkipped && (
+                                        <span className="px-2 py-0.5 rounded border border-amber-400/35 bg-amber-500/12 text-amber-200">
+                                          Placeholder skipped ({opp.negRiskPlaceholderSkippedCount ?? 1})
+                                        </span>
+                                      )}
+                                      {opp.negRiskProtocolNote && (
+                                        <span className="text-sky-200">{opp.negRiskProtocolNote}</span>
+                                      )}
+                                    </div>
+                                    {opp.ruleAudit && (
+                                      <div className="space-y-1">
+                                        <p className="mono text-[9px] uppercase tracking-[0.16em] text-gray-400">
+                                          5-Field Rule Audit (arXiv:2601.01706)
+                                        </p>
+                                        <RuleAuditPillStrip
+                                          audit={opp.ruleAudit}
+                                          testId={`shadow-opp-rule-audit-${opp.id}`}
+                                        />
+                                      </div>
+                                    )}
+                                  </td>
+                                </tr>
+                              )}
+                            </Fragment>
                           );
                         })
                       )}
@@ -2793,98 +3658,151 @@ export function DarwinImmunePanel() {
                     No opportunities returned for this scan.
                   </div>
                 ) : (
-                  shadowReport.opportunities.map((opp) => (
-                    <div
-                      key={`card-${opp.id}`}
-                      data-testid={`shadow-opp-card-${opp.id}`}
-                      className="rounded-xl p-3.5 border space-y-2.5 min-w-0"
-                      style={{
-                        background: 'rgba(16, 17, 27, 0.86)',
-                        borderColor: 'rgba(255, 255, 255, 0.09)',
-                      }}
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-1.5">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span
-                            className={`mono text-[10px] font-semibold uppercase px-2 py-0.5 rounded border ${
-                              opp.venue === 'polymarket'
-                                ? 'border-purple-400/40 bg-purple-500/15 text-purple-200'
-                                : 'border-sky-400/40 bg-sky-500/15 text-sky-200'
-                            }`}
-                          >
-                            {opp.venue === 'polymarket' ? 'PM' : 'KALSHI'}
-                          </span>
-                          <span className="mono text-[9px] text-gray-400">
-                            {opp.structure === 'MULTI_OUTCOME_SIMPLEX'
-                              ? `SIMPLEX (${opp.outcomeCount})`
-                              : 'BINARY'}
-                          </span>
-                        </div>
-
-                        <span
-                          className={`mono text-[10px] font-semibold px-2 py-0.5 rounded-full border ${shadowVerdictBadgeClass(
-                            opp.verdict
-                          )}`}
-                        >
-                          {opp.verdict}
-                        </span>
-                      </div>
-
-                      <p className="text-xs font-medium text-gray-100 leading-snug break-words">
-                        {opp.question}
-                      </p>
-
-                      <div className="grid grid-cols-2 gap-2 mono text-[10px] tabular-nums pt-1 border-t border-white/10">
-                        <div>
-                          <span className="text-gray-400 block">Gross -&gt; Net (bps)</span>
-                          <span className="text-gray-100 font-semibold">
-                            {formatSignedBps(opp.grossMidEdgeBps)} -&gt;{' '}
+                  shadowReport.opportunities.map((opp) => {
+                    const feePenalty = opp.onChainFeePenaltyUsd ?? 0;
+                    return (
+                      <div
+                        key={`card-${opp.id}`}
+                        data-testid={`shadow-opp-card-${opp.id}`}
+                        className="rounded-xl p-3.5 border space-y-2.5 min-w-0"
+                        style={{
+                          background: 'rgba(16, 17, 27, 0.86)',
+                          borderColor: 'rgba(255, 255, 255, 0.09)',
+                        }}
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-1.5">
+                          <div className="flex flex-wrap items-center gap-1.5">
                             <span
-                              className={
-                                opp.netEdgeBpsAfterLegHaircut > 0
-                                  ? 'text-emerald-300'
-                                  : 'text-amber-200'
-                              }
+                              className={`mono text-[10px] font-semibold uppercase px-2 py-0.5 rounded border ${
+                                opp.venue === 'polymarket'
+                                  ? 'border-purple-400/40 bg-purple-500/15 text-purple-200'
+                                  : 'border-sky-400/40 bg-sky-500/15 text-sky-200'
+                              }`}
                             >
-                              {formatSignedBps(opp.netEdgeBpsAfterLegHaircut)}
+                              {opp.venue === 'polymarket' ? 'PM' : 'KALSHI'}
                             </span>
-                          </span>
-                        </div>
-                        <div>
-                          <span className="text-gray-400 block">Taker Fees</span>
-                          <span className="text-gray-100 font-semibold">
-                            {formatExactUsd(opp.takerFeesUsd)} ({opp.takerFeeBps.toFixed(0)} bps)
-                          </span>
-                        </div>
-                        <div>
-                          <span className="text-gray-400 block">Leg-2 Haircut</span>
-                          <span className="text-purple-200 font-semibold">
-                            -{opp.leg2DelayBps.toFixed(0)} bps
-                          </span>
-                        </div>
-                        <div>
-                          <span className="text-gray-400 block">Naked-Leg Loss</span>
-                          <span className="text-rose-200 font-semibold">
-                            {formatExactUsd(opp.nakedLegWorstCaseLossUsd)}
-                          </span>
-                        </div>
-                      </div>
+                            <span className="mono text-[9px] text-gray-400">
+                              {opp.structure === 'MULTI_OUTCOME_SIMPLEX'
+                                ? `SIMPLEX (${opp.outcomeCount})`
+                                : 'BINARY'}
+                            </span>
+                            {opp.staleSkewFlag && (
+                              <span className="mono text-[9px] px-1.5 py-0.5 rounded border border-amber-400/45 bg-amber-500/15 text-amber-200">
+                                STALE {opp.crossVenueSkewMs ?? 0}ms
+                              </span>
+                            )}
+                          </div>
 
-                      <div className="flex flex-wrap items-center justify-between gap-1.5 pt-1 border-t border-white/5">
-                        <span
-                          className={`mono text-[10px] px-2 py-0.5 rounded-full border ${shadowWordingBadgeClass(
-                            opp.wordingRisk
-                          )}`}
-                        >
-                          Wording: {opp.wordingRisk}
-                        </span>
-                        <span className="mono text-[9px] text-gray-400 tabular-nums">
-                          Depth {formatExactUsd(opp.minLegDepthUsd)} · D_KL{' '}
-                          {opp.bregmanKlDivergence.toFixed(4)}
-                        </span>
+                          <span
+                            className={`mono text-[10px] font-semibold px-2 py-0.5 rounded-full border ${shadowVerdictBadgeClass(
+                              opp.verdict
+                            )}`}
+                          >
+                            {opp.verdict}
+                          </span>
+                        </div>
+
+                        <p className="text-xs font-medium text-gray-100 leading-snug break-words">
+                          {opp.question}
+                        </p>
+
+                        <div className="grid grid-cols-2 gap-2 mono text-[10px] tabular-nums pt-1 border-t border-white/10">
+                          <div className="min-w-0">
+                            <span className="text-gray-400 block">Gross -&gt; Net (bps)</span>
+                            <span className="text-gray-100 font-semibold">
+                              {formatSignedBps(opp.grossMidEdgeBps)} -&gt;{' '}
+                              <span
+                                className={
+                                  opp.netEdgeBpsAfterLegHaircut > 0
+                                    ? 'text-emerald-300'
+                                    : 'text-amber-200'
+                                }
+                              >
+                                {formatSignedBps(opp.netEdgeBpsAfterLegHaircut)}
+                              </span>
+                            </span>
+                          </div>
+                          <div className="min-w-0">
+                            <span className="text-gray-400 block">Taker Fees</span>
+                            <span className="text-gray-100 font-semibold break-words">
+                              {formatExactUsd(opp.takerFeesUsd)} ({opp.takerFeeBps.toFixed(0)} bps)
+                            </span>
+                            {feePenalty > 0 && (
+                              <span className="block text-[9px] text-rose-300">
+                                +{formatExactUsd(feePenalty)} on-chain delta
+                              </span>
+                            )}
+                          </div>
+                          <div className="min-w-0">
+                            <span className="text-gray-400 block">q_BE / Op Cap</span>
+                            <span className="text-purple-200 font-semibold">
+                              {formatProbPct(opp.breakEvenLeg2FillProb)} /{' '}
+                              {opp.operationalCapPct ?? 5}%
+                            </span>
+                          </div>
+                          <div className="min-w-0">
+                            <span className="text-gray-400 block">ROI/mo (60% util)</span>
+                            <span
+                              className={`font-semibold ${
+                                (opp.modeledMonthlyReturnPct ?? 0) > 0
+                                  ? 'text-emerald-300'
+                                  : 'text-gray-200'
+                              }`}
+                            >
+                              {typeof opp.modeledMonthlyReturnPct === 'number'
+                                ? `${opp.modeledMonthlyReturnPct >= 0 ? '+' : ''}${opp.modeledMonthlyReturnPct.toFixed(2)}%`
+                                : 'n/a'}
+                            </span>
+                          </div>
+                          <div className="min-w-0">
+                            <span className="text-gray-400 block">Leg-2 Haircut</span>
+                            <span className="text-purple-200 font-semibold">
+                              -{opp.leg2DelayBps.toFixed(0)} bps
+                            </span>
+                          </div>
+                          <div className="min-w-0">
+                            <span className="text-gray-400 block">Naked-Leg Loss</span>
+                            <span className="text-rose-200 font-semibold">
+                              {formatExactUsd(opp.nakedLegWorstCaseLossUsd)}
+                            </span>
+                          </div>
+                        </div>
+
+                        {typeof opp.negRiskNoToYesEdgeBps === 'number' && (
+                          <div className="mono text-[9px] px-2 py-1 rounded border border-sky-400/35 bg-sky-500/10 text-sky-200 break-words">
+                            NegRisk NO-&gt;YES: {formatSignedBps(opp.negRiskNoToYesEdgeBps)} bps
+                            {opp.negRiskPlaceholderSkipped ? ' (placeholder skipped)' : ''}
+                          </div>
+                        )}
+
+                        <div className="flex flex-wrap items-center justify-between gap-1.5 pt-1 border-t border-white/5">
+                          <span
+                            className={`mono text-[10px] px-2 py-0.5 rounded-full border ${shadowWordingBadgeClass(
+                              opp.wordingRisk
+                            )}`}
+                          >
+                            Wording: {opp.wordingRisk}
+                          </span>
+                          <span className="mono text-[9px] text-gray-400 tabular-nums">
+                            Depth {formatExactUsd(opp.minLegDepthUsd)} · D_KL{' '}
+                            {opp.bregmanKlDivergence.toFixed(4)}
+                          </span>
+                        </div>
+
+                        {opp.ruleAudit && (
+                          <div
+                            data-testid={`shadow-opp-card-detail-${opp.id}`}
+                            className="pt-1.5 border-t border-white/10 space-y-1 min-w-0"
+                          >
+                            <p className="mono text-[9px] uppercase tracking-[0.14em] text-gray-400">
+                              5-Field Rule Audit
+                            </p>
+                            <RuleAuditPillStrip audit={opp.ruleAudit} />
+                          </div>
+                        )}
                       </div>
-                    </div>
-                  ))
+                    );
+                  })
                 )}
               </div>
 
@@ -2905,6 +3823,9 @@ export function DarwinImmunePanel() {
                       {shadowReport.seal.receiptId.slice(0, 12)}
                     </span>
                   </span>
+                  <span className="px-2.5 py-0.5 rounded-full border border-purple-400/40 bg-purple-500/15 text-purple-200">
+                    pqcReservedAlg: {shadowReport.seal.pqcReservedAlg ?? 'ML-DSA-65'}
+                  </span>
                   <span className="px-2.5 py-0.5 rounded-full border border-sky-400/40 bg-sky-500/15 text-sky-200">
                     Hash {shadowReport.seal.payloadHash.slice(0, 12)}
                   </span>
@@ -2916,8 +3837,768 @@ export function DarwinImmunePanel() {
                   </span>
                 </div>
                 <p className="mono text-[10px] text-gray-400 leading-relaxed break-words">
-                  provesByteCommitmentOnly: true · paperTradingOnly: true ·{' '}
-                  {shadowReport.methodologyNotes.basisRiskCitation}
+                  schemaVersion: {shadowReport.schemaVersion ?? '2.0'} · provesByteCommitmentOnly:
+                  true · paperTradingOnly: true · {shadowReport.methodologyNotes.basisRiskCitation}
+                </p>
+              </div>
+            </>
+          )}
+        </div>
+      ) : activeTab === 'ontario-rails' ? (
+        <div
+          id="darwin-tabpanel-ontario-rails"
+          role="tabpanel"
+          aria-labelledby="darwin-tab-ontario-rails"
+          data-testid="ontario-rails-panel"
+          className="space-y-4 min-w-0"
+        >
+          {/* Ontario Rails Header */}
+          <div
+            className="rounded-xl p-4 border space-y-3 min-w-0"
+            style={{
+              background:
+                'linear-gradient(135deg, rgba(16, 185, 129, 0.09) 0%, rgba(16, 17, 27, 0.92) 52%, rgba(168, 85, 247, 0.13) 100%)',
+              borderColor: 'rgba(16, 185, 129, 0.3)',
+            }}
+          >
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="mono text-[10px] uppercase tracking-[0.2em] text-emerald-200 break-words">
+                  CA-ON Regulated Paper Rails · CSA/CIRO Staff Notice 91-307 &amp; Bulletin 26-0215
+                </p>
+                <h4 className="text-base font-semibold text-gray-100 mt-0.5 break-words">
+                  Ontario Rails (Wealthsimple Predict + IBKR Canada / ForecastEx)
+                </h4>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  data-testid="ontario-export-json"
+                  onClick={handleExportOntarioJson}
+                  disabled={!ontarioReport}
+                  className={`mono text-[11px] font-semibold px-3 py-1.5 rounded-lg border border-purple-400/50 bg-purple-500/20 text-purple-100 hover:bg-purple-500/30 disabled:opacity-50 transition-colors motion-reduce:transition-none inline-flex items-center gap-1.5 ${FOCUS_RING_CLASS}`}
+                >
+                  <Download className="w-3.5 h-3.5 text-purple-200" aria-hidden="true" />
+                  <span>Export JSON</span>
+                </button>
+
+                <button
+                  type="button"
+                  data-testid="ontario-refresh-rails"
+                  onClick={handleRefreshOntarioRails}
+                  disabled={ontarioLoading || ontarioRefreshing}
+                  className={`mono text-[11px] font-semibold px-3 py-1.5 rounded-lg border border-emerald-400/50 bg-emerald-500/20 text-emerald-100 hover:bg-emerald-500/30 disabled:opacity-50 transition-colors motion-reduce:transition-none inline-flex items-center gap-1.5 ${FOCUS_RING_CLASS}`}
+                >
+                  <RefreshCw
+                    className={`w-3.5 h-3.5 ${ontarioLoading || ontarioRefreshing ? 'animate-spin motion-reduce:animate-none' : ''}`}
+                    aria-hidden="true"
+                  />
+                  <span>{ontarioRefreshing ? 'Refreshing...' : 'Refresh Rails'}</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 mono text-[10px]">
+              <span className="px-2.5 py-1 rounded-md border border-amber-400/40 bg-amber-500/12 text-amber-200 uppercase tracking-[0.14em]">
+                DRY RUN // PAPER ONLY // 0 ORDERS
+              </span>
+              {ontarioReport && (
+                <span
+                  data-testid="ontario-gateway-status"
+                  className="px-2.5 py-1 rounded-full border border-sky-400/35 bg-sky-500/12 text-sky-200 break-words"
+                >
+                  IBKR Gateway: {ontarioReport.ibkrGateway.mode}
+                  {ontarioReport.ibkrGateway.configured
+                    ? ontarioReport.ibkrGateway.reachable
+                      ? ' (reachable)'
+                      : ' (offline)'
+                    : ' (no URL configured)'}
+                </span>
+              )}
+              <span className="px-2.5 py-1 rounded-full border border-emerald-400/35 bg-emerald-500/12 text-emerald-200">
+                Capital {formatUsd(ontarioReport?.capitalUsd ?? capital)}
+              </span>
+            </div>
+          </div>
+
+          {ontarioError && (
+            <div
+              role="alert"
+              className="rounded-lg px-3.5 py-2.5 border border-rose-400/40 bg-rose-500/15 text-xs text-rose-200 flex items-center gap-2"
+            >
+              <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>{ontarioError}</span>
+            </div>
+          )}
+
+          {ontarioLoading && !ontarioReport && (
+            <div
+              className="rounded-xl border p-5 mono text-xs uppercase tracking-[0.2em] text-gray-400"
+              style={{
+                background: 'rgba(16, 17, 27, 0.8)',
+                borderColor: 'rgba(255, 255, 255, 0.09)',
+              }}
+            >
+              Loading Ontario-compliant Wealthsimple + IBKR paper tickets...
+            </div>
+          )}
+
+          {ontarioReport && (
+            <>
+              {/* Ontario Summary KPI Strip */}
+              <div
+                data-testid="ontario-kpi-strip"
+                className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-2.5 min-w-0"
+              >
+                <div
+                  className="rounded-lg p-3 border min-w-0"
+                  style={{
+                    background: 'rgba(5, 5, 8, 0.72)',
+                    borderColor: 'rgba(255, 255, 255, 0.08)',
+                  }}
+                >
+                  <p className="mono text-[10px] uppercase text-gray-400">Approved Paper</p>
+                  <p className="mono text-lg font-bold text-emerald-300 mt-1 tabular-nums">
+                    {ontarioReport.summary.approvedTicketsCount}
+                  </p>
+                </div>
+                <div
+                  className="rounded-lg p-3 border min-w-0"
+                  style={{
+                    background: 'rgba(5, 5, 8, 0.72)',
+                    borderColor: 'rgba(255, 255, 255, 0.08)',
+                  }}
+                >
+                  <p className="mono text-[10px] uppercase text-gray-400">Wealthsimple</p>
+                  <p className="mono text-lg font-bold text-purple-300 mt-1 tabular-nums">
+                    {ontarioReport.summary.wealthsimplePredictCount}
+                  </p>
+                </div>
+                <div
+                  className="rounded-lg p-3 border min-w-0"
+                  style={{
+                    background: 'rgba(5, 5, 8, 0.72)',
+                    borderColor: 'rgba(255, 255, 255, 0.08)',
+                  }}
+                >
+                  <p className="mono text-[10px] uppercase text-gray-400">IBKR ForecastEx</p>
+                  <p className="mono text-lg font-bold text-sky-300 mt-1 tabular-nums">
+                    {ontarioReport.summary.ibkrForecastExCount}
+                  </p>
+                </div>
+                <div
+                  className="rounded-lg p-3 border min-w-0"
+                  style={{
+                    background: 'rgba(5, 5, 8, 0.72)',
+                    borderColor: 'rgba(255, 255, 255, 0.08)',
+                  }}
+                >
+                  <p className="mono text-[10px] uppercase text-gray-400">IBKR Barbell</p>
+                  <p className="mono text-lg font-bold text-gray-100 mt-1 tabular-nums">
+                    {ontarioReport.summary.ibkrBarbellCount}
+                  </p>
+                </div>
+                <div
+                  className="rounded-lg p-3 border min-w-0"
+                  style={{
+                    background: 'rgba(5, 5, 8, 0.72)',
+                    borderColor: 'rgba(255, 255, 255, 0.08)',
+                  }}
+                >
+                  <p className="mono text-[10px] uppercase text-gray-400">Blocked 91-307</p>
+                  <p className="mono text-lg font-bold text-rose-300 mt-1 tabular-nums">
+                    {ontarioReport.summary.blockedExamplesCount}
+                  </p>
+                </div>
+                <div
+                  className="rounded-lg p-3 border min-w-0"
+                  style={{
+                    background: 'rgba(5, 5, 8, 0.72)',
+                    borderColor: 'rgba(255, 255, 255, 0.08)',
+                  }}
+                >
+                  <p className="mono text-[10px] uppercase text-gray-400">Paper Notional</p>
+                  <p className="mono text-base font-bold text-amber-200 mt-1 tabular-nums">
+                    {formatUsd(ontarioReport.summary.totalPaperNotionalUsd)}
+                  </p>
+                </div>
+              </div>
+
+              {/* Interactive Validate Ticket Mini-Form */}
+              <div
+                className="rounded-xl p-4 border space-y-3 min-w-0"
+                style={{
+                  background: 'rgba(16, 17, 27, 0.86)',
+                  borderColor: 'rgba(168, 85, 247, 0.32)',
+                }}
+              >
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <FileCheck2 className="w-4 h-4 text-purple-300 shrink-0" aria-hidden="true" />
+                    <div className="min-w-0">
+                      <p className="mono text-[10px] uppercase tracking-[0.2em] text-purple-200 break-words">
+                        POST /api/v1/darwin/ontario-rails/validate
+                      </p>
+                      <h5 className="text-sm font-semibold text-gray-100">
+                        Interactive Validate Ticket Gate
+                      </h5>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      data-testid="ontario-preset-forecastex"
+                      onClick={() => applyOntarioPreset('forecastex')}
+                      className={`mono text-[10px] px-2.5 py-1 rounded-md border border-sky-400/35 bg-sky-500/12 text-sky-200 hover:bg-sky-500/20 ${FOCUS_RING_CLASS}`}
+                    >
+                      ForecastEx CPI
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="ontario-preset-nfl"
+                      onClick={() => applyOntarioPreset('nfl')}
+                      className={`mono text-[10px] px-2.5 py-1 rounded-md border border-rose-400/35 bg-rose-500/12 text-rose-200 hover:bg-rose-500/20 ${FOCUS_RING_CLASS}`}
+                    >
+                      Blocked NFL
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="ontario-preset-polymarket"
+                      onClick={() => applyOntarioPreset('polymarket')}
+                      className={`mono text-[10px] px-2.5 py-1 rounded-md border border-amber-400/35 bg-amber-500/12 text-amber-200 hover:bg-amber-500/20 ${FOCUS_RING_CLASS}`}
+                    >
+                      Blocked Polymarket
+                    </button>
+                  </div>
+                </div>
+
+                <form
+                  data-testid="ontario-validate-form"
+                  onSubmit={handleValidateOntarioTicket}
+                  className="space-y-3 min-w-0"
+                >
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 min-w-0">
+                    <label className="block space-y-1 min-w-0">
+                      <span className="mono text-[10px] uppercase text-gray-400">Venue</span>
+                      <select
+                        name="venue"
+                        value={ontarioVenue}
+                        onChange={(e) => setOntarioVenue(e.target.value)}
+                        className={`w-full rounded-lg border border-white/15 bg-black/55 px-2.5 py-2 mono text-xs text-gray-100 ${FOCUS_RING_CLASS}`}
+                      >
+                        {ONTARIO_VENUE_OPTIONS.map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+
+                    <label className="block space-y-1 min-w-0">
+                      <span className="mono text-[10px] uppercase text-gray-400">Category</span>
+                      <select
+                        name="category"
+                        value={ontarioCategory}
+                        onChange={(e) => setOntarioCategory(e.target.value)}
+                        className={`w-full rounded-lg border border-white/15 bg-black/55 px-2.5 py-2 mono text-xs text-gray-100 ${FOCUS_RING_CLASS}`}
+                      >
+                        {ONTARIO_CATEGORY_OPTIONS.map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+
+                    <label className="block space-y-1 min-w-0">
+                      <span className="mono text-[10px] uppercase text-gray-400">Side</span>
+                      <select
+                        name="side"
+                        value={ontarioSide}
+                        onChange={(e) => setOntarioSide(e.target.value as OntarioTicketSide)}
+                        className={`w-full rounded-lg border border-white/15 bg-black/55 px-2.5 py-2 mono text-xs text-gray-100 ${FOCUS_RING_CLASS}`}
+                      >
+                        {ONTARIO_SIDE_OPTIONS.map((sideOpt) => (
+                          <option key={sideOpt} value={sideOpt}>
+                            {sideOpt}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+
+                    <label className="block space-y-1 min-w-0">
+                      <span className="mono text-[10px] uppercase text-gray-400">
+                        Notional (USD)
+                      </span>
+                      <input
+                        name="notionalUsd"
+                        type="number"
+                        min={1}
+                        step={1}
+                        value={ontarioNotional}
+                        onChange={(e) => setOntarioNotional(e.target.value)}
+                        className={`w-full rounded-lg border border-white/15 bg-black/55 px-2.5 py-2 mono text-xs text-gray-100 tabular-nums ${FOCUS_RING_CLASS}`}
+                      />
+                    </label>
+                  </div>
+
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5 min-w-0">
+                    <label className="block space-y-1 min-w-0">
+                      <span className="mono text-[10px] uppercase text-gray-400">
+                        Symbol / Event Contract
+                      </span>
+                      <input
+                        name="symbolOrEvent"
+                        type="text"
+                        value={ontarioSymbol}
+                        onChange={(e) => setOntarioSymbol(e.target.value)}
+                        placeholder="e.g. US CPI YoY below 2.7% or VRT"
+                        className={`w-full rounded-lg border border-white/15 bg-black/55 px-2.5 py-2 text-xs text-gray-100 ${FOCUS_RING_CLASS}`}
+                      />
+                    </label>
+
+                    <label className="block space-y-1 min-w-0">
+                      <span className="mono text-[10px] uppercase text-gray-400">
+                        Rule Text (Optional 5-Field Audit)
+                      </span>
+                      <input
+                        name="ruleText"
+                        type="text"
+                        value={ontarioRuleText}
+                        onChange={(e) => setOntarioRuleText(e.target.value)}
+                        placeholder="Source agency, cutoff UTC, trigger, void clause"
+                        className={`w-full rounded-lg border border-white/15 bg-black/55 px-2.5 py-2 text-xs text-gray-100 ${FOCUS_RING_CLASS}`}
+                      />
+                    </label>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="mono text-[10px] text-gray-400">
+                      Fail-closed Dual-Lock validation (Lock A MissionFileGate + Lock B CSA/CIRO
+                      91-307)
+                    </span>
+                    <button
+                      type="submit"
+                      data-testid="ontario-validate-submit"
+                      disabled={ontarioValidating}
+                      className={`mono text-xs font-semibold px-4 py-2 rounded-lg text-white border border-purple-400/55 disabled:opacity-60 inline-flex items-center gap-2 transition-colors motion-reduce:transition-none ${FOCUS_RING_CLASS}`}
+                      style={{
+                        background:
+                          'linear-gradient(90deg, rgba(168, 85, 247, 0.85), rgba(56, 189, 248, 0.72))',
+                      }}
+                    >
+                      {ontarioValidating ? (
+                        <RefreshCw
+                          className="w-3.5 h-3.5 animate-spin motion-reduce:animate-none"
+                          aria-hidden="true"
+                        />
+                      ) : (
+                        <Lock className="w-3.5 h-3.5" aria-hidden="true" />
+                      )}
+                      <span>{ontarioValidating ? 'Validating...' : 'Validate Ticket'}</span>
+                    </button>
+                  </div>
+                </form>
+
+                {ontarioValidateError && (
+                  <div
+                    role="alert"
+                    className="rounded-lg px-3 py-2 border border-rose-400/40 bg-rose-500/15 text-xs text-rose-200"
+                  >
+                    {ontarioValidateError}
+                  </div>
+                )}
+
+                {ontarioValidationResult && (
+                  <div
+                    data-testid="ontario-validation-result"
+                    className="rounded-xl p-3.5 border space-y-2.5 min-w-0"
+                    style={{
+                      background: 'rgba(5, 5, 8, 0.78)',
+                      borderColor: ontarioValidationResult.allowed
+                        ? 'rgba(16, 185, 129, 0.45)'
+                        : 'rgba(244, 63, 94, 0.45)',
+                    }}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span
+                          className={`mono text-[10px] font-bold px-2.5 py-0.5 rounded-full border ${ontarioVerdictBadgeClass(
+                            ontarioValidationResult.verdict
+                          )}`}
+                        >
+                          {ontarioValidationResult.verdict}
+                        </span>
+                        <span className="mono text-[10px] px-2 py-0.5 rounded border border-white/15 bg-black/40 text-gray-200">
+                          {ontarioVenueLabel(ontarioValidationResult.venue)} ·{' '}
+                          {ontarioValidationResult.category} · {ontarioValidationResult.side}
+                        </span>
+                      </div>
+                      <span className="mono text-[10px] text-amber-200">
+                        DRY RUN // PAPER ONLY // 0 ORDERS
+                      </span>
+                    </div>
+
+                    <p className="text-xs text-gray-200 break-words">
+                      {ontarioValidationResult.rationale}
+                    </p>
+
+                    <div className="flex flex-wrap items-center gap-1.5 mono text-[10px]">
+                      <span
+                        className={`px-2 py-0.5 rounded-full border ${
+                          ontarioValidationResult.dualLock.lockA.passed
+                            ? 'border-emerald-400/40 bg-emerald-500/12 text-emerald-200'
+                            : 'border-amber-400/40 bg-amber-500/12 text-amber-200'
+                        }`}
+                      >
+                        Lock A MissionFileGate:{' '}
+                        {ontarioValidationResult.dualLock.lockA.passed ? 'PASS' : 'FAIL'}
+                      </span>
+                      <span
+                        className={`px-2 py-0.5 rounded-full border ${
+                          ontarioValidationResult.dualLock.lockB.passed
+                            ? 'border-emerald-400/40 bg-emerald-500/12 text-emerald-200'
+                            : 'border-rose-400/40 bg-rose-500/12 text-rose-200'
+                        }`}
+                      >
+                        Lock B CSA/CIRO 91-307:{' '}
+                        {ontarioValidationResult.dualLock.lockB.passed ? 'PASS' : 'FAIL'}
+                      </span>
+                      <span className="px-2 py-0.5 rounded-full border border-purple-400/35 bg-purple-500/12 text-purple-200">
+                        Ed25519 ({ontarioValidationResult.seal.keyMode}){' '}
+                        {ontarioValidationResult.seal.receiptId.slice(0, 10)} ·{' '}
+                        {ontarioValidationResult.dualLock.pqcReservedAlg}
+                      </span>
+                    </div>
+
+                    {ontarioValidationResult.compliance.violations.length > 0 && (
+                      <div className="space-y-1">
+                        {ontarioValidationResult.compliance.violations.map((v, idx) => (
+                          <p
+                            key={`${v.code}-${idx}`}
+                            className="mono text-[10px] text-rose-200 break-words"
+                          >
+                            [{v.code}] {v.message} ({v.citation})
+                          </p>
+                        ))}
+                      </div>
+                    )}
+
+                    <RuleAuditPillStrip audit={ontarioValidationResult.ruleAudit} />
+                  </div>
+                )}
+              </div>
+
+              {/* Wealthsimple Predict Manual Checklist Tickets */}
+              <div
+                data-testid="ontario-wealthsimple-section"
+                className="rounded-xl p-4 border space-y-3 min-w-0"
+                style={{
+                  background: 'rgba(16, 17, 27, 0.84)',
+                  borderColor: 'rgba(168, 85, 247, 0.25)',
+                }}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Building2 className="w-4 h-4 text-purple-300 shrink-0" aria-hidden="true" />
+                    <div className="min-w-0">
+                      <h5 className="text-sm font-semibold text-gray-100">
+                        Wealthsimple Predict Manual Checklist Tickets
+                      </h5>
+                      <p className="mono text-[10px] text-gray-400 break-words">
+                        Economic / financial / climate only · No public retail order API
+                      </p>
+                    </div>
+                  </div>
+                  <span className="mono text-[10px] px-2.5 py-0.5 rounded-full border border-purple-400/35 bg-purple-500/15 text-purple-200">
+                    {ontarioReport.wealthsimplePredictTickets.length} tickets
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5 min-w-0">
+                  {ontarioReport.wealthsimplePredictTickets.map((ticket) => (
+                    <div
+                      key={ticket.ticketId}
+                      data-testid={`ontario-ws-ticket-${ticket.ticketId}`}
+                      className="rounded-lg p-3 border space-y-2 min-w-0"
+                      style={{
+                        background: 'rgba(5, 5, 8, 0.72)',
+                        borderColor: 'rgba(255, 255, 255, 0.08)',
+                      }}
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-1.5">
+                        <span className="mono text-[10px] uppercase px-2 py-0.5 rounded border border-purple-400/40 bg-purple-500/15 text-purple-200">
+                          {ticket.category} · {ticket.side}
+                        </span>
+                        <span className="mono text-[10px] font-semibold text-emerald-200 tabular-nums">
+                          {formatExactUsd(ticket.notionalUsd)} @{' '}
+                          {ticket.limitPrice !== null ? `$${ticket.limitPrice.toFixed(2)}` : 'n/a'}
+                        </span>
+                      </div>
+                      <p className="text-xs font-medium text-gray-100 break-words">
+                        {ticket.symbolOrEvent}
+                      </p>
+                      {ticket.wealthsimpleTicket && (
+                        <ul className="space-y-1 text-[11px] text-gray-300 list-disc pl-4">
+                          {ticket.wealthsimpleTicket.manualChecklist.slice(0, 4).map((step, i) => (
+                            <li key={i} className="break-words">
+                              {step}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                      <RuleAuditPillStrip audit={ticket.ruleAudit} />
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* IBKR Canada / ForecastEx Paper Order Tickets */}
+              <div
+                data-testid="ontario-ibkr-forecastex-section"
+                className="rounded-xl p-4 border space-y-3 min-w-0"
+                style={{
+                  background: 'rgba(16, 17, 27, 0.84)',
+                  borderColor: 'rgba(56, 189, 248, 0.25)',
+                }}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Scale className="w-4 h-4 text-sky-300 shrink-0" aria-hidden="true" />
+                    <div className="min-w-0">
+                      <h5 className="text-sm font-semibold text-gray-100">
+                        IBKR Canada / ForecastEx Paper Order Tickets
+                      </h5>
+                      <p className="mono text-[10px] text-gray-400 break-words">
+                        acctId: PAPER_DU_ONTARIO_DRYRUN · DRY RUN // PAPER ONLY // 0 ORDERS
+                      </p>
+                    </div>
+                  </div>
+                  <span className="mono text-[10px] px-2.5 py-0.5 rounded-full border border-sky-400/35 bg-sky-500/15 text-sky-200">
+                    {ontarioReport.ibkrForecastExTickets.length} event +{' '}
+                    {ontarioReport.ibkrBarbellTickets.length} barbell
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5 min-w-0">
+                  {ontarioReport.ibkrForecastExTickets.map((ticket) => (
+                    <div
+                      key={ticket.ticketId}
+                      data-testid={`ontario-fx-ticket-${ticket.ticketId}`}
+                      className="rounded-lg p-3 border space-y-2 min-w-0"
+                      style={{
+                        background: 'rgba(5, 5, 8, 0.72)',
+                        borderColor: 'rgba(56, 189, 248, 0.2)',
+                      }}
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-1.5">
+                        <span className="mono text-[10px] uppercase px-2 py-0.5 rounded border border-sky-400/40 bg-sky-500/15 text-sky-200">
+                          FORECASTX · {ticket.category} · {ticket.side}
+                        </span>
+                        <span className="mono text-[10px] text-amber-200">
+                          DRY RUN // 0 ORDERS
+                        </span>
+                      </div>
+                      <p className="text-xs font-medium text-gray-100 break-words">
+                        {ticket.symbolOrEvent}
+                      </p>
+                      {ticket.ibkrOrderPayload && (
+                        <div className="flex flex-wrap items-center gap-1.5 mono text-[10px] text-gray-300 tabular-nums">
+                          <span>
+                            {ticket.ibkrOrderPayload.orderType} $
+                            {ticket.ibkrOrderPayload.limitPrice.toFixed(2)}
+                          </span>
+                          <span>· qty {ticket.ibkrOrderPayload.quantity}</span>
+                          <span>· {formatExactUsd(ticket.ibkrOrderPayload.notionalUsd)}</span>
+                          <span>· {ticket.ibkrOrderPayload.tif}</span>
+                        </div>
+                      )}
+                      <RuleAuditPillStrip audit={ticket.ruleAudit} />
+                    </div>
+                  ))}
+                </div>
+
+                {/* Chokepoint Barbell IBKR Paper Tickets */}
+                <div
+                  data-testid="ontario-ibkr-barbell-section"
+                  className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 pt-2 border-t border-white/10 min-w-0"
+                >
+                  {ontarioReport.ibkrBarbellTickets.map((ticket) => (
+                    <div
+                      key={ticket.ticketId}
+                      className="rounded-lg p-2.5 border min-w-0"
+                      style={{
+                        background: 'rgba(5, 5, 8, 0.72)',
+                        borderColor: 'rgba(255, 255, 255, 0.08)',
+                      }}
+                    >
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="mono text-xs font-bold text-gray-100">
+                          {ticket.symbolOrEvent}
+                        </span>
+                        <span className="mono text-[9px] text-emerald-300">{ticket.side}</span>
+                      </div>
+                      <p className="mono text-[10px] text-sky-200 mt-0.5 tabular-nums">
+                        {ticket.ibkrOrderPayload
+                          ? `qty ${ticket.ibkrOrderPayload.quantity} @ $${ticket.ibkrOrderPayload.limitPrice.toFixed(2)}`
+                          : 'n/a'}
+                      </p>
+                      <p className="mono text-[9px] text-gray-400 mt-0.5 tabular-nums truncate">
+                        {formatUsd(ticket.notionalUsd)} · {ticket.priceSource}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Fail-Closed CSA/CIRO 91-307 Blocked Table (Desktop) + Stacked Cards (Mobile) */}
+              <div
+                className="rounded-xl p-4 border space-y-3 min-w-0"
+                style={{
+                  background: 'rgba(16, 17, 27, 0.86)',
+                  borderColor: 'rgba(244, 63, 94, 0.35)',
+                }}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Ban className="w-4 h-4 text-rose-300 shrink-0" aria-hidden="true" />
+                    <div className="min-w-0">
+                      <h5 className="text-sm font-semibold text-gray-100">
+                        Fail-Closed CSA/CIRO 91-307 Blocked Contracts
+                      </h5>
+                      <p className="mono text-[10px] text-rose-200 break-words">
+                        Sports, entertainment, and offshore Polymarket Intl rejected cleanly
+                      </p>
+                    </div>
+                  </div>
+                  <span className="mono text-[10px] px-2.5 py-0.5 rounded-full border border-rose-400/45 bg-rose-500/15 text-rose-200">
+                    {ontarioReport.blockedExamples.length} blocked
+                  </span>
+                </div>
+
+                {/* Desktop Table */}
+                <div className="hidden md:block overflow-x-auto rounded-lg border border-white/10">
+                  <table
+                    data-testid="ontario-blocked-table"
+                    className="w-full text-left text-xs border-collapse"
+                  >
+                    <thead>
+                      <tr className="border-b border-white/10 mono text-[10px] uppercase text-gray-400 bg-black/35">
+                        <th className="py-2 pl-3 pr-2 whitespace-nowrap">Venue</th>
+                        <th className="py-2 px-2 whitespace-nowrap">Category</th>
+                        <th className="py-2 px-2">Contract / Attempt</th>
+                        <th className="py-2 px-2 whitespace-nowrap">Verdict</th>
+                        <th className="py-2 pl-2 pr-3">Rule Citation</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {ontarioReport.blockedExamples.map((blk) => (
+                        <tr
+                          key={blk.ticketId}
+                          data-testid={`ontario-blocked-row-${blk.ticketId}`}
+                          className="border-b border-white/5 align-top"
+                        >
+                          <td className="py-2.5 pl-3 pr-2 mono text-[10px] text-rose-200 whitespace-nowrap">
+                            {ontarioVenueLabel(blk.venue)}
+                          </td>
+                          <td className="py-2.5 px-2 mono text-[10px] uppercase text-gray-300 whitespace-nowrap">
+                            {blk.category}
+                          </td>
+                          <td className="py-2.5 px-2 min-w-[180px]">
+                            <p className="text-gray-100 font-medium break-words">
+                              {blk.symbolOrEvent}
+                            </p>
+                            {blk.compliance.matchedProhibitedKeywords.length > 0 && (
+                              <p className="mono text-[9px] text-amber-200 mt-0.5">
+                                Keywords: {blk.compliance.matchedProhibitedKeywords.join(', ')}
+                              </p>
+                            )}
+                          </td>
+                          <td className="py-2.5 px-2 whitespace-nowrap">
+                            <span
+                              className={`mono text-[10px] font-semibold px-2 py-0.5 rounded-full border ${ontarioVerdictBadgeClass(
+                                blk.verdict
+                              )}`}
+                            >
+                              {blk.verdict}
+                            </span>
+                          </td>
+                          <td className="py-2.5 pl-2 pr-3 mono text-[10px] text-gray-300 break-words">
+                            {blk.compliance.ruleCitations.join(' | ')}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Mobile Cards (0px overflow at 390px) */}
+                <div
+                  data-testid="ontario-blocked-cards"
+                  className="md:hidden space-y-2 min-w-0"
+                >
+                  {ontarioReport.blockedExamples.map((blk) => (
+                    <div
+                      key={`m-${blk.ticketId}`}
+                      className="rounded-lg p-3 border border-rose-400/30 bg-black/40 space-y-1.5 min-w-0"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-1.5">
+                        <span className="mono text-[10px] text-rose-200">
+                          {ontarioVenueLabel(blk.venue)} · {blk.category}
+                        </span>
+                        <span
+                          className={`mono text-[9px] font-semibold px-2 py-0.5 rounded-full border ${ontarioVerdictBadgeClass(
+                            blk.verdict
+                          )}`}
+                        >
+                          {blk.verdict}
+                        </span>
+                      </div>
+                      <p className="text-xs font-medium text-gray-100 break-words">
+                        {blk.symbolOrEvent}
+                      </p>
+                      <p className="mono text-[10px] text-gray-300 break-words">
+                        {blk.compliance.ruleCitations.join(' | ')}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Persistent Ed25519 Dual-Lock Certificate Badge */}
+              <div
+                data-testid="ontario-dual-lock-seal-badge"
+                className="rounded-xl p-3.5 border space-y-2 min-w-0"
+                style={{
+                  background: 'rgba(5, 5, 8, 0.72)',
+                  borderColor: 'rgba(168, 85, 247, 0.35)',
+                }}
+              >
+                <div className="flex flex-wrap items-center gap-1.5 mono text-[10px] tabular-nums">
+                  <span className="px-2.5 py-0.5 rounded-full border border-emerald-400/40 bg-emerald-500/15 text-emerald-200 inline-flex items-center gap-1">
+                    <KeyRound className="w-3 h-3 shrink-0" aria-hidden="true" />
+                    <span>
+                      Ed25519 ({ontarioReport.seal.keyMode}){' '}
+                      {ontarioReport.seal.receiptId.slice(0, 12)}
+                    </span>
+                  </span>
+                  <span className="px-2.5 py-0.5 rounded-full border border-purple-400/40 bg-purple-500/15 text-purple-200">
+                    pqcReservedAlg: {ontarioReport.dualLock.pqcReservedAlg ?? ontarioReport.seal.pqcReservedAlg ?? 'ML-DSA-65'}
+                  </span>
+                  <span className="px-2.5 py-0.5 rounded-full border border-sky-400/40 bg-sky-500/15 text-sky-200">
+                    Hash {ontarioReport.seal.payloadHash.slice(0, 12)}
+                  </span>
+                  <span className="px-2.5 py-0.5 rounded-full border border-amber-400/35 bg-amber-500/10 text-amber-200">
+                    DRY RUN // PAPER ONLY // 0 ORDERS
+                  </span>
+                </div>
+                <p className="mono text-[10px] text-gray-400 leading-relaxed break-words">
+                  {ontarioReport.dualLock.certificateVersion} · Lock A ({ontarioReport.dualLock.lockA.gate}:{' '}
+                  {ontarioReport.dualLock.lockA.passed ? 'PASS' : 'FAIL'}) · Lock B (
+                  {ontarioReport.dualLock.lockB.gate}:{' '}
+                  {ontarioReport.dualLock.lockB.passed ? 'PASS' : 'FAIL'}) · provesByteCommitmentOnly:
+                  true · {ontarioReport.complianceMetadata.regulatoryFramework.join(' | ')}
                 </p>
               </div>
             </>

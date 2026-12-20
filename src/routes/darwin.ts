@@ -20,6 +20,12 @@ import {
 } from '../cvrf/BurstinessRegime.js';
 import { runPolytopeOracleScan } from '../cvrf/PolytopeOracle.js';
 import {
+  clampShadowClipUsd,
+  runPolytopeShadowScan,
+  type ShadowLedgerReport,
+  type ShadowMarketOverride,
+} from '../cvrf/PolytopeShadowLogger.js';
+import {
   evaluateThymusPreMortem,
   type PreMortemRequest,
 } from '../cvrf/ThymusPreMortem.js';
@@ -221,6 +227,42 @@ async function buildLiveRegimeSnapshot(
 
 export async function darwinRoutes(fastify: FastifyInstance, opts: RouteContext) {
   const { server } = opts;
+  const SHADOW_CACHE_TTL_MS = 60 * 1000; // 60-second memory cache keyed by clipUsd
+  const shadowLedgerCache = new Map<number, { fetchedAtMs: number; report: ShadowLedgerReport }>();
+
+  async function getCachedShadowLedger(
+    clipUsd: number,
+    forceRefresh: boolean,
+    marketOverrides?: ShadowMarketOverride[]
+  ): Promise<{ report: ShadowLedgerReport; cached: boolean }> {
+    const normalizedClip = clampShadowClipUsd(clipUsd);
+    const hasOverrides = Array.isArray(marketOverrides) && marketOverrides.length > 0;
+    const now = Date.now();
+
+    if (!forceRefresh && !hasOverrides) {
+      const hit = shadowLedgerCache.get(normalizedClip);
+      if (hit && now - hit.fetchedAtMs < SHADOW_CACHE_TTL_MS) {
+        return { report: hit.report, cached: true };
+      }
+    }
+
+    const report = await runPolytopeShadowScan({
+      clipUsd: normalizedClip,
+      marketOverrides: hasOverrides ? marketOverrides : undefined,
+    });
+
+    if (!hasOverrides) {
+      if (shadowLedgerCache.size >= 24) {
+        const oldestKey = shadowLedgerCache.keys().next().value;
+        if (typeof oldestKey === 'number') {
+          shadowLedgerCache.delete(oldestKey);
+        }
+      }
+      shadowLedgerCache.set(normalizedClip, { fetchedAtMs: now, report });
+    }
+
+    return { report, cached: false };
+  }
 
   fastify.addHook('onSend', async (request, reply, payload) => {
     const origin = request.headers.origin;
@@ -543,4 +585,120 @@ export async function darwinRoutes(fastify: FastifyInstance, opts: RouteContext)
       }
     );
   }
+
+  // GET /api/v1/darwin/shadow-ledger?clipUsd=500&refresh=1
+  fastify.get<{
+    Querystring: { clipUsd?: string; refresh?: string };
+    Reply: APIResponse<unknown>;
+  }>(
+    '/api/v1/darwin/shadow-ledger',
+    { preHandler: publicRateLimit },
+    async (request, reply) => {
+      const start = Date.now();
+      const rawClip = request.query.clipUsd !== undefined ? Number(request.query.clipUsd) : undefined;
+      const clipUsd = clampShadowClipUsd(rawClip);
+      const forceRefresh = request.query.refresh === '1' || request.query.refresh === 'true';
+
+      try {
+        const { report, cached } = await getCachedShadowLedger(clipUsd, forceRefresh);
+        return {
+          success: true,
+          data: report,
+          meta: {
+            timestamp: new Date(),
+            requestId: request.id,
+            latencyMs: Date.now() - start,
+            cached,
+            paperTradingOnly: true,
+            provesByteCommitmentOnly: true,
+            pqcReservedAlg: 'ML-DSA-65',
+          } as APIResponse<unknown>['meta'],
+        };
+      } catch (err) {
+        logger.error({ err }, 'Darwin shadow-ledger GET scan failed');
+        return reply.status(502).send({
+          success: false,
+          error: {
+            code: 'UPSTREAM_ERROR',
+            message: 'Failed to compute POLYTOPE-ORACLE L2 shadow ledger',
+          },
+        });
+      }
+    }
+  );
+
+  // POST /api/v1/darwin/shadow-ledger/scan
+  fastify.post<{
+    Body: {
+      clipUsd?: number;
+      forceRefresh?: boolean;
+      marketOverrides?: ShadowMarketOverride[];
+    } | undefined;
+    Reply: APIResponse<unknown>;
+  }>(
+    '/api/v1/darwin/shadow-ledger/scan',
+    { preHandler: publicRateLimit },
+    async (request, reply) => {
+      const start = Date.now();
+      const body = request.body && typeof request.body === 'object' ? request.body : {};
+      const clipUsd = clampShadowClipUsd(typeof body.clipUsd === 'number' ? body.clipUsd : undefined);
+      const forceRefresh = body.forceRefresh === true;
+
+      let marketOverrides: ShadowMarketOverride[] | undefined;
+      if (body.marketOverrides !== undefined) {
+        if (!Array.isArray(body.marketOverrides)) {
+          return reply.status(400).send({
+            success: false,
+            error: {
+              code: 'VALIDATION_ERROR',
+              message: 'marketOverrides must be an array when provided',
+            },
+          });
+        }
+        marketOverrides = body.marketOverrides
+          .filter(
+            (ov): ov is ShadowMarketOverride =>
+              Boolean(ov) &&
+              typeof ov === 'object' &&
+              typeof ov.id === 'string' &&
+              (ov.venue === 'polymarket' || ov.venue === 'kalshi') &&
+              typeof ov.marketId === 'string' &&
+              typeof ov.question === 'string' &&
+              Array.isArray(ov.legs) &&
+              ov.legs.length >= 2
+          )
+          .slice(0, 20);
+      }
+
+      try {
+        const { report, cached } = await getCachedShadowLedger(
+          clipUsd,
+          forceRefresh,
+          marketOverrides
+        );
+        return {
+          success: true,
+          data: report,
+          meta: {
+            timestamp: new Date(),
+            requestId: request.id,
+            latencyMs: Date.now() - start,
+            cached,
+            paperTradingOnly: true,
+            provesByteCommitmentOnly: true,
+            pqcReservedAlg: 'ML-DSA-65',
+          } as APIResponse<unknown>['meta'],
+        };
+      } catch (err) {
+        logger.error({ err }, 'Darwin shadow-ledger POST scan failed');
+        return reply.status(502).send({
+          success: false,
+          error: {
+            code: 'UPSTREAM_ERROR',
+            message: 'Failed to execute POLYTOPE-ORACLE L2 shadow ledger scan',
+          },
+        });
+      }
+    }
+  );
 }

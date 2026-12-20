@@ -35,7 +35,8 @@ export type SealSubjectType =
   | 'performance_report'
   | 'polytope_forecast'
   | 'premortem_verdict'
-  | 'tomography_verdict';
+  | 'tomography_verdict'
+  | 'shadow_ledger_snapshot';
 
 export interface SealedReceipt {
   sealId: string;

@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import Fastify from 'fastify';
 import { darwinRoutes } from '../../src/routes/darwin.js';
+import { sealRoutes } from '../../src/routes/seal.js';
 import { forensicSeal } from '../../src/forensics/ForensicSeal.js';
 import type { Price } from '../../src/types/index.js';
 
@@ -350,6 +351,216 @@ describe('Darwin Routes (/api/v1/darwin/falsify + /api/v1/darwin/regime)', () =>
     expect(aliasBody.meta.pqcReservedAlg).toBe('ML-DSA-65');
     const { seal: aliasSeal, ...aliasSubject } = aliasBody.data;
     expect(forensicSeal.verify(aliasSeal, aliasSubject).valid).toBe(true);
+
+    await app.close();
+  });
+
+  it('GET /api/v1/darwin/shadow-ledger and POST /api/v1/darwin/shadow-ledger/scan return live L2 audits, cache semantics, overrides, and Ed25519 seal verification', async () => {
+    let fetchCalls = 0;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        fetchCalls += 1;
+        const url = String(input);
+        if (url.includes('gamma-api.polymarket.com/markets')) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => [
+              {
+                id: 'pm-route-1',
+                question: 'Will US GDP growth exceed 2.5% in Q1?',
+                description: 'Official BEA advance estimate.',
+                outcomes: '["Yes", "No"]',
+                outcomePrices: '["0.48", "0.52"]',
+                clobTokenIds: '["rt-yes-1", "rt-no-1"]',
+                volume24hr: 310000,
+                feeSchedule: { rate: 0.01 },
+                feesEnabled: true,
+              },
+            ],
+          };
+        }
+        if (url.includes('gamma-api.polymarket.com/events')) {
+          return { ok: true, status: 200, json: async () => [] };
+        }
+        if (url.includes('clob.polymarket.com/fee-rate')) {
+          return { ok: true, status: 200, json: async () => ({ base_fee: 1000 }) };
+        }
+        if (url.includes('clob.polymarket.com/book?token_id=rt-yes-1')) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              bids: [{ price: '0.47', size: '3000' }],
+              asks: [{ price: '0.99', size: '5000' }, { price: '0.49', size: '3000' }],
+            }),
+          };
+        }
+        if (url.includes('clob.polymarket.com/book?token_id=rt-no-1')) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              bids: [{ price: '0.51', size: '3000' }],
+              asks: [{ price: '0.99', size: '5000' }, { price: '0.53', size: '3000' }],
+            }),
+          };
+        }
+        if (url.includes('kalshi.com/trade-api/v2/markets?')) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              markets: [
+                {
+                  ticker: 'KXGDP-Q1',
+                  title: 'Will Q1 GDP beat 2.5%?',
+                  rules_primary: 'BEA advance release.',
+                  yes_bid_dollars: '0.4500',
+                  no_bid_dollars: '0.5300',
+                  volume_24h_fp: '22000.00',
+                },
+              ],
+            }),
+          };
+        }
+        if (url.includes('kalshi.com/trade-api/v2/events?')) {
+          return { ok: true, status: 200, json: async () => ({ events: [] }) };
+        }
+        if (url.includes('kalshi.com/trade-api/v2/markets/KXGDP-Q1/orderbook')) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              orderbook_fp: {
+                yes_dollars: [['0.4500', '2500.00']],
+                no_dollars: [['0.5300', '2500.00']],
+              },
+            }),
+          };
+        }
+        throw new Error(`Unexpected fetch URL: ${url}`);
+      })
+    );
+
+    const app = Fastify({ logger: false });
+    await app.register(sealRoutes);
+    await app.register(darwinRoutes, {
+      server: {
+        dataProvider: {
+          async getHistoricalPrices(symbol: string) {
+            return makeSyntheticPrices(symbol, 160, 0.0005, 0.012, 42);
+          },
+        },
+      },
+    });
+    await app.ready();
+
+    // 1. GET initial live scan
+    const getResp = await app.inject({
+      method: 'GET',
+      url: '/api/v1/darwin/shadow-ledger?clipUsd=500',
+      headers: { origin: 'https://darwin.metaventionsai.com' },
+    });
+    expect(getResp.statusCode).toBe(200);
+    expect(getResp.headers['access-control-allow-origin']).toBe('https://darwin.metaventionsai.com');
+    const getBody = getResp.json();
+    expect(getBody.success).toBe(true);
+    expect(getBody.meta.cached).toBe(false);
+    expect(getBody.data.dryRun).toBe(true);
+    expect(getBody.data.ordersPlaced).toBe(0);
+    expect(getBody.data.capitalRiskedUsd).toBe(0);
+    expect(getBody.data.venues.polymarket.live).toBe(true);
+    expect(getBody.data.venues.kalshi.live).toBe(true);
+    expect(getBody.data.opportunities).toHaveLength(2);
+
+    // Verify receipt through /api/v1/seal/verify endpoint
+    const { seal: getSeal, ...getSubject } = getBody.data;
+    const verifyResp = await app.inject({
+      method: 'POST',
+      url: '/api/v1/seal/verify',
+      payload: { receipt: getSeal, subject: getSubject },
+    });
+    expect(verifyResp.statusCode).toBe(200);
+    const verifyBody = verifyResp.json();
+    expect(verifyBody.data.valid).toBe(true);
+    expect(verifyBody.data.signedByThisServer).toBe(true);
+
+    // 2. Second GET hits 60s cache with zero extra upstream fetches
+    const callsAfterFirst = fetchCalls;
+    const cachedResp = await app.inject({
+      method: 'GET',
+      url: '/api/v1/darwin/shadow-ledger?clipUsd=500',
+    });
+    expect(cachedResp.statusCode).toBe(200);
+    const cachedBody = cachedResp.json();
+    expect(cachedBody.meta.cached).toBe(true);
+    expect(cachedBody.data.seal.receiptId).toBe(getSeal.receiptId);
+    expect(fetchCalls).toBe(callsAfterFirst);
+
+    // 3. ?refresh=1 bypasses cache
+    const refreshResp = await app.inject({
+      method: 'GET',
+      url: '/api/v1/darwin/shadow-ledger?clipUsd=500&refresh=1',
+    });
+    expect(refreshResp.statusCode).toBe(200);
+    expect(refreshResp.json().meta.cached).toBe(false);
+    expect(fetchCalls).toBeGreaterThan(callsAfterFirst);
+
+    // 4. POST /api/v1/darwin/shadow-ledger/scan with marketOverrides
+    const postResp = await app.inject({
+      method: 'POST',
+      url: '/api/v1/darwin/shadow-ledger/scan',
+      payload: {
+        clipUsd: 1000,
+        forceRefresh: true,
+        marketOverrides: [
+          {
+            id: 'override-exec-1',
+            venue: 'polymarket',
+            marketId: 'ov-1',
+            question: 'Will spot index settle above 6000?',
+            rulesText: 'Clean closing print.',
+            category: 'econ',
+            volume24hUsd: 400000,
+            legs: [
+              {
+                outcomeLabel: 'YES',
+                tokenId: 'ov-y',
+                bids: [{ price: 0.41, size: 10000 }],
+                asks: [{ price: 0.42, size: 10000 }],
+                feeRate: 0.01,
+                baseFeeEnabled: true,
+              },
+              {
+                outcomeLabel: 'NO',
+                tokenId: 'ov-n',
+                bids: [{ price: 0.47, size: 10000 }],
+                asks: [{ price: 0.48, size: 10000 }],
+                feeRate: 0.01,
+                baseFeeEnabled: true,
+              },
+            ],
+          },
+        ],
+      },
+    });
+    expect(postResp.statusCode).toBe(200);
+    const postBody = postResp.json();
+    expect(postBody.data.source).toBe('custom_override');
+    expect(postBody.data.clipUsd).toBe(1000);
+    expect(postBody.data.opportunities[0].verdict).toBe('NET_EDGE_EXECUTABLE');
+    const { seal: postSeal, ...postSubject } = postBody.data;
+    expect(forensicSeal.verify(postSeal, postSubject).valid).toBe(true);
+
+    // 5. Invalid marketOverrides returns 400
+    const badResp = await app.inject({
+      method: 'POST',
+      url: '/api/v1/darwin/shadow-ledger/scan',
+      payload: { marketOverrides: 'not-an-array' },
+    });
+    expect(badResp.statusCode).toBe(400);
 
     await app.close();
   });

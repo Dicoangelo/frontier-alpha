@@ -4,6 +4,7 @@ import {
   DarwinImmunePanel,
   type DarwinRegimePayload,
   type ShadowLedgerReport,
+  type SpectralRadarApiReport,
 } from './DarwinImmunePanel';
 import darwinPanelSource from './DarwinImmunePanel.tsx?raw';
 
@@ -336,6 +337,150 @@ function makeShadowLedgerPayload(clipUsd: number): ShadowLedgerReport {
   };
 }
 
+function makeSpectralRadarPayload(preset: string): SpectralRadarApiReport {
+  const isRank1 = preset === 'rank1_collapse';
+  const isOrtho = preset === 'orthogonal_balanced';
+  return {
+    engine: 'frontier-alpha-spectral-radar-v0.5',
+    specVersion: 'BoundaryCore Spectral Radar v0.5.0',
+    presetId: preset,
+    presetLabel: isRank1
+      ? 'Rank-1 Crowding Collapse (RMS Vol Masked)'
+      : isOrtho
+        ? 'Orthogonal Balanced 5-Factor Sleeve'
+        : 'Live 5-Factor AI Stack Contagion Monitor',
+    dryRun: true,
+    paperTradingOnly: true,
+    provesByteCommitmentOnly: true,
+    verdict: isRank1 ? 'RANK1_COLLAPSE' : isOrtho ? 'HEALTHY' : 'CONTAGION_WARNING',
+    summary: isRank1
+      ? 'Rank-1 collapse detected: eRank 1.25/5, C_spec 0.94, lambda_1/lambda_+ 3.12x (RMS Spread Illusion active: scalar vol near baseline).'
+      : isOrtho
+        ? 'Healthy orthogonal spectrum: eRank 4.82/5, C_spec 0.04, lambda_1/lambda_+ 0.85x inside Marchenko-Pastur bulk.'
+        : 'Spectral contagion warning: eRank 2.75/5, C_spec 0.62, lambda_1/lambda_+ 1.88x, scalar vol 1.03x baseline masks crowding (24 bars lead).',
+    dimensions: {
+      observations: 80,
+      factors: 5,
+      aspectRatioQ: 0.0625,
+      matrixMode: 'correlation',
+    },
+    spectralMetrics: {
+      eRank: isRank1 ? 1.25 : isOrtho ? 4.82 : 2.75,
+      normalizedEffectiveDim: isRank1 ? 0.25 : isOrtho ? 0.964 : 0.55,
+      principalShare: isRank1 ? 0.93 : isOrtho ? 0.26 : 0.59,
+      spectralConcentration: isRank1 ? 0.91 : isOrtho ? 0.07 : 0.49,
+      cSpec: isRank1 ? 0.942 : isOrtho ? 0.041 : 0.624,
+      cSpecMax: isRank1 ? 0.97 : isOrtho ? 0.09 : 0.78,
+      meanAbsCorrelation: isRank1 ? 0.92 : isOrtho ? 0.05 : 0.46,
+      bulkNoiseSigma2: 1,
+      mpLambdaMinus: 0.5625,
+      mpLambdaPlus: 1.5625,
+      lambda1: isRank1 ? 4.65 : isOrtho ? 1.32 : 2.94,
+      mpExcursionRatio: isRank1 ? 2.98 : isOrtho ? 0.84 : 1.88,
+      spikesAboveBulk: isRank1 ? 1 : isOrtho ? 0 : 1,
+      eigenvalues: isRank1
+        ? [4.65, 0.12, 0.09, 0.08, 0.06]
+        : isOrtho
+          ? [1.32, 1.12, 0.98, 0.85, 0.73]
+          : [2.94, 1.04, 0.64, 0.22, 0.16],
+      spectrum: [],
+    },
+    rmsSpreadIllusion: {
+      currentRmsVolPct: 17.4,
+      baselineRmsVolPct: 16.9,
+      scalarVolRatio: 1.03,
+      scalarVolNearBaseline: true,
+      spectralStressHigh: !isOrtho,
+      rmsSpreadIllusionDetected: !isOrtho,
+      volSpikeObserved: false,
+      leadTimeBarsBeforeVolSpike: isOrtho ? 0 : 24,
+      rollingWindow: 20,
+    },
+    rankPerDollar: [
+      {
+        factor: 'AI_THERMAL_POWER',
+        family: 'AI_STACK',
+        allocationUsd: 28000,
+        weightPct: 28,
+        eRankWithout: 2.71,
+        marginalEffectiveRank: isOrtho ? 0.95 : 0.04,
+        rankPerDollar: isOrtho ? 3.39e-5 : 1.43e-6,
+        rankPer100kUsd: isOrtho ? 3.39 : 0.14,
+        pruneCandidate: !isOrtho,
+      },
+      {
+        factor: 'GRID_EPC_BUILD',
+        family: 'AI_STACK',
+        allocationUsd: 24000,
+        weightPct: 24,
+        eRankWithout: 2.68,
+        marginalEffectiveRank: isOrtho ? 0.96 : 0.07,
+        rankPerDollar: isOrtho ? 4e-5 : 2.92e-6,
+        rankPer100kUsd: isOrtho ? 4.0 : 0.29,
+        pruneCandidate: !isOrtho,
+      },
+      {
+        factor: 'HYPERSCALE_OPTICAL',
+        family: 'AI_STACK',
+        allocationUsd: 18000,
+        weightPct: 18,
+        eRankWithout: 2.62,
+        marginalEffectiveRank: isOrtho ? 0.92 : 0.13,
+        rankPerDollar: isOrtho ? 5.11e-5 : 7.22e-6,
+        rankPer100kUsd: isOrtho ? 5.11 : 0.72,
+        pruneCandidate: !isOrtho,
+      },
+      {
+        factor: 'DEFENSIVE_QUALITY',
+        family: 'MACRO_FACTOR',
+        allocationUsd: 16000,
+        weightPct: 16,
+        eRankWithout: 2.15,
+        marginalEffectiveRank: 0.6,
+        rankPerDollar: 3.75e-5,
+        rankPer100kUsd: 3.75,
+        pruneCandidate: false,
+      },
+      {
+        factor: 'MONETARY_GOLD_HEDGE',
+        family: 'TAIL_HEDGE',
+        allocationUsd: 14000,
+        weightPct: 14,
+        eRankWithout: 1.81,
+        marginalEffectiveRank: 0.94,
+        rankPerDollar: 6.71e-5,
+        rankPer100kUsd: 6.71,
+        pruneCandidate: false,
+      },
+    ],
+    pruneCandidates: isOrtho
+      ? []
+      : [
+          {
+            factor: 'AI_THERMAL_POWER',
+            family: 'AI_STACK',
+            marginalEffectiveRank: 0.04,
+            rankPer100kUsd: 0.14,
+          },
+        ],
+    sha256Digest: 'aabbccddeeff00112233445566778899aabbccddeeff00112233445566778899',
+    evaluatedAt: '2026-12-20T03:00:00.000Z',
+    seal: {
+      sealId: 'spec-seal-112233445566',
+      receiptId: 'spec-rcpt-112233445566',
+      subjectType: 'spectral_radar_snapshot',
+      issuedAt: '2026-12-20T03:00:00.000Z',
+      sealedAt: '2026-12-20T03:00:00.000Z',
+      subjectHash: '00112233445566778899aabbccddeeff',
+      payloadHash: '00112233445566778899aabbccddeeff',
+      algorithm: 'Ed25519',
+      publicKey: 'pubKeySpectral==',
+      signature: 'sigSpectral==',
+      keyMode: 'ephemeral',
+    },
+  };
+}
+
 describe('DarwinImmunePanel', () => {
   const fetchMock = vi.fn();
   const writeTextMock = vi.fn();
@@ -361,6 +506,36 @@ describe('DarwinImmunePanel', () => {
           ok: true,
           status: 200,
           json: async () => ({ success: true, data: makeRegimePayload(cap) }),
+        });
+      }
+
+      if (url.startsWith('/api/v1/boundary/spectral-radar')) {
+        const parsed = new URL(url, 'http://localhost');
+        const preset = parsed.searchParams.get('preset') ?? 'ai_stack_contagion';
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            success: true,
+            data: makeSpectralRadarPayload(preset),
+            meta: {
+              paperTradingOnly: true,
+              provesByteCommitmentOnly: true,
+              pqcReservedAlg: 'ML-DSA-65',
+              specVersion: 'BoundaryCore Spectral Radar v0.5.0',
+            },
+          }),
+        });
+      }
+
+      if (url === '/api/v1/seal/verify' && init?.method === 'POST') {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            success: true,
+            data: { valid: true, signedByThisServer: true, reasons: [] },
+          }),
         });
       }
 
@@ -1370,6 +1545,35 @@ describe('DarwinImmunePanel', () => {
         value: originalRevokeObjectUrl,
       });
     }
+  });
+
+  it('renders Spectral Contagion & Factor Crowding Radar with SVG chart, presets, and live Ed25519 verification', async () => {
+    render(<DarwinImmunePanel />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('spectral-radar-panel')).toBeInTheDocument();
+      expect(screen.getByTestId('spectral-radar-svg-chart')).toBeInTheDocument();
+      expect(screen.getByTestId('spectral-seal-badge')).toHaveTextContent('Ed25519 Verified');
+    });
+
+    expect(screen.getByTestId('spectral-radar-verdict-badge')).toHaveTextContent('CONTAGION_WARNING');
+    expect(screen.getByTestId('spectral-erank-tile')).toHaveTextContent('2.75 / 5');
+    expect(screen.getByTestId('spectral-cspec-tile')).toHaveTextContent('0.624');
+    expect(screen.getByTestId('spectral-mp-tile')).toHaveTextContent('1.88x');
+    expect(screen.getByTestId('spectral-rms-illusion-tile')).toHaveTextContent('DETECTED');
+    expect(screen.getByTestId('spectral-rms-illusion-tile')).toHaveTextContent('24 bars');
+
+    fireEvent.click(screen.getByTestId('spectral-preset-rank1_collapse'));
+    await waitFor(() => {
+      expect(screen.getByTestId('spectral-radar-verdict-badge')).toHaveTextContent('RANK1_COLLAPSE');
+      expect(screen.getByTestId('spectral-cspec-tile')).toHaveTextContent('0.942');
+    });
+
+    fireEvent.click(screen.getByTestId('spectral-preset-orthogonal_balanced'));
+    await waitFor(() => {
+      expect(screen.getByTestId('spectral-radar-verdict-badge')).toHaveTextContent('HEALTHY');
+      expect(screen.getByTestId('spectral-rms-illusion-tile')).toHaveTextContent('CLEAR');
+    });
   });
 
   it('contains zero em dashes in source and rendered UI', async () => {

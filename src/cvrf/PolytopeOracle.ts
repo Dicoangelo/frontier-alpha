@@ -756,7 +756,8 @@ export function issuePreCommitSeal(
     | 'polytope_forecast'
     | 'premortem_verdict'
     | 'tomography_verdict'
-    | 'shadow_ledger_snapshot',
+    | 'shadow_ledger_snapshot'
+    | 'spectral_radar_snapshot',
   subject: unknown
 ): PreCommitSealReceipt {
   const receipt = forensicSeal.issue(subjectType, subject);

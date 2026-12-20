@@ -34,6 +34,13 @@ import {
   runSilentCollapseTomography,
   type TomographyRequest,
 } from '../cvrf/SilentCollapseTomography.js';
+import {
+  SPECTRAL_RADAR_SPEC_VERSION,
+  SpectralValidationError,
+  getSpectralRadarSnapshot,
+  runSpectralRadar,
+  type SpectralRadarRequest,
+} from '../services/spectralRadar.js';
 import { logger } from '../observability/logger.js';
 import type { APIResponse, Price } from '../types/index.js';
 
@@ -585,6 +592,80 @@ export async function darwinRoutes(fastify: FastifyInstance, opts: RouteContext)
       }
     );
   }
+
+  // GET /api/v1/boundary/spectral-radar?preset=ai_stack_contagion
+  fastify.get<{
+    Querystring: { preset?: string };
+    Reply: APIResponse<unknown>;
+  }>(
+    '/api/v1/boundary/spectral-radar',
+    { preHandler: publicRateLimit },
+    async (request) => {
+      const start = Date.now();
+      const snapshot = getSpectralRadarSnapshot(request.query.preset);
+      return {
+        success: true,
+        data: snapshot,
+        meta: {
+          timestamp: new Date(),
+          requestId: request.id,
+          latencyMs: Date.now() - start,
+          paperTradingOnly: true,
+          provesByteCommitmentOnly: true,
+          pqcReservedAlg: 'ML-DSA-65',
+          specVersion: SPECTRAL_RADAR_SPEC_VERSION,
+        } as APIResponse<unknown>['meta'],
+      };
+    }
+  );
+
+  // POST /api/v1/boundary/spectral-radar
+  fastify.post<{
+    Body: SpectralRadarRequest | undefined;
+    Reply: APIResponse<unknown>;
+  }>(
+    '/api/v1/boundary/spectral-radar',
+    { preHandler: publicRateLimit },
+    async (request, reply) => {
+      const start = Date.now();
+      const body =
+        request.body && typeof request.body === 'object' ? request.body : {};
+      try {
+        const report = runSpectralRadar(body);
+        return {
+          success: true,
+          data: report,
+          meta: {
+            timestamp: new Date(),
+            requestId: request.id,
+            latencyMs: Date.now() - start,
+            paperTradingOnly: true,
+            provesByteCommitmentOnly: true,
+            pqcReservedAlg: 'ML-DSA-65',
+            specVersion: SPECTRAL_RADAR_SPEC_VERSION,
+          } as APIResponse<unknown>['meta'],
+        };
+      } catch (err) {
+        if (err instanceof SpectralValidationError) {
+          return reply.status(400).send({
+            success: false,
+            error: {
+              code: 'VALIDATION_ERROR',
+              message: err.message,
+            },
+          });
+        }
+        logger.error({ err }, 'BoundaryCore spectral-radar POST failed');
+        return reply.status(500).send({
+          success: false,
+          error: {
+            code: 'INTERNAL_ERROR',
+            message: 'Failed to compute spectral contagion radar',
+          },
+        });
+      }
+    }
+  );
 
   // GET /api/v1/darwin/shadow-ledger?clipUsd=500&refresh=1
   fastify.get<{

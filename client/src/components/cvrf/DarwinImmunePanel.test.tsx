@@ -1,6 +1,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
-import { DarwinImmunePanel, type DarwinRegimePayload } from './DarwinImmunePanel';
+import {
+  DarwinImmunePanel,
+  type DarwinRegimePayload,
+  type ShadowLedgerReport,
+} from './DarwinImmunePanel';
 import darwinPanelSource from './DarwinImmunePanel.tsx?raw';
 
 function makeRegimePayload(capitalUsd: number): DarwinRegimePayload {
@@ -73,6 +77,262 @@ function makeRegimePayload(capitalUsd: number): DarwinRegimePayload {
       targetWeight: h.regimeAdjustedWeight,
       dryRun: true,
     })),
+  };
+}
+
+function makeShadowLedgerPayload(clipUsd: number): ShadowLedgerReport {
+  const scale = clipUsd / 500;
+  return {
+    engine: 'frontier-alpha-polytope-shadow-l2-v1',
+    dryRun: true,
+    ordersPlaced: 0,
+    capitalRiskedUsd: 0,
+    paperTradingOnly: true,
+    provesByteCommitmentOnly: true,
+    source: 'live_clob_l2',
+    asOfUtc: '2026-12-20T02:30:00.000Z',
+    clipUsd,
+    venues: {
+      polymarket: {
+        live: true,
+        marketsFetched: 30,
+        booksFetched: 12,
+        simplexEventsScanned: 2,
+        latencyMs: 312,
+        feeModel: 'quadratic_category_rate',
+      },
+      kalshi: {
+        live: true,
+        marketsFetched: 25,
+        booksFetched: 8,
+        simplexEventsScanned: 0,
+        latencyMs: 284,
+        feeModel: 'ceil_centicent_0.07_pq',
+      },
+    },
+    summary: {
+      scannedMarkets: 5,
+      binaryMarketsScanned: 4,
+      simplexEventsScanned: 1,
+      bestGrossMidEdgeBps: 240,
+      avgGrossMidEdgeBps: 92,
+      bestExecutableNetEdgeBps: 118,
+      executableCount: 1,
+      feeEatenCount: 1,
+      thinDepthCount: 1,
+      basisTrapsFlagged: 1,
+      highWordingRiskCount: 1,
+      coherentCount: 1,
+      totalDepthScannedUsd: Math.round(14500 * scale),
+    },
+    opportunities: [
+      {
+        id: 'opp-pm-exec-1',
+        venue: 'polymarket',
+        structure: 'BINARY_COMPLETENESS',
+        strategy: 'BUY_ALL_ASK',
+        marketId: 'pm-fed-hold-2027',
+        question: 'Fed holds target rate steady at January FOMC meeting?',
+        category: 'econ',
+        outcomeCount: 2,
+        verdict: 'NET_EDGE_EXECUTABLE',
+        clipUsd,
+        fullyFilled: true,
+        grossMidSum: 0.985,
+        grossMidEdgeBps: 150,
+        executableVwapSum: 0.982,
+        executableGrossEdgeBps: 180,
+        takerFeesUsd: Number((2.45 * scale).toFixed(2)),
+        takerFeeBps: 49,
+        netEdgeBpsAfterFees: 131,
+        leg2DelayBps: 13,
+        netEdgeBpsAfterLegHaircut: 118,
+        expectedNetPnlUsd: Number((5.9 * scale).toFixed(2)),
+        nakedLegWorstCaseLossUsd: Number((18.2 * scale).toFixed(2)),
+        estimatedFillProb: 0.92,
+        kellyScaleFactor: 0.2398,
+        modifiedKellyFraction: 0.042,
+        wordingRisk: 'LOW',
+        wordingTriggers: [],
+        crossVenueBufferRequiredBps: 0,
+        bregmanKlDivergence: 0.0042,
+        minLegDepthUsd: 4200,
+        vwapSlippageBps: 11,
+        volume24hUsd: 885000,
+        bidCompletenessEdgeBps: -35,
+        legs: [],
+        rationale: 'Both YES and NO asks clear clip size inside simplex.',
+      },
+      {
+        id: 'opp-kalshi-fee-2',
+        venue: 'kalshi',
+        structure: 'BINARY_COMPLETENESS',
+        strategy: 'BUY_ALL_ASK',
+        marketId: 'KXFED-27JAN',
+        question: 'CPI YoY prints below 2.7% for December release?',
+        category: 'macro',
+        outcomeCount: 2,
+        verdict: 'FEE_EATEN_ILLUSION',
+        clipUsd,
+        fullyFilled: true,
+        grossMidSum: 0.989,
+        grossMidEdgeBps: 110,
+        executableVwapSum: 0.992,
+        executableGrossEdgeBps: 80,
+        takerFeesUsd: Number((8.75 * scale).toFixed(2)),
+        takerFeeBps: 175,
+        netEdgeBpsAfterFees: -95,
+        leg2DelayBps: 22,
+        netEdgeBpsAfterLegHaircut: -117,
+        expectedNetPnlUsd: Number((-5.85 * scale).toFixed(2)),
+        nakedLegWorstCaseLossUsd: Number((26.4 * scale).toFixed(2)),
+        estimatedFillProb: 0.85,
+        kellyScaleFactor: 0.2305,
+        modifiedKellyFraction: 0,
+        wordingRisk: 'MEDIUM',
+        wordingTriggers: ['official'],
+        crossVenueBufferRequiredBps: 1500,
+        bregmanKlDivergence: 0.0021,
+        minLegDepthUsd: 3100,
+        vwapSlippageBps: 19,
+        volume24hUsd: 410000,
+        bidCompletenessEdgeBps: -40,
+        legs: [],
+        rationale: 'Kalshi quadratic taker fees exceed executable gross spread.',
+      },
+      {
+        id: 'opp-pm-thin-3',
+        venue: 'polymarket',
+        structure: 'MULTI_OUTCOME_SIMPLEX',
+        strategy: 'BUY_ALL_ASK',
+        marketId: 'pm-negrisk-chair',
+        question: 'Next Fed Chair nominee 5-outcome neg-risk event',
+        category: 'politics',
+        outcomeCount: 5,
+        verdict: 'THIN_DEPTH',
+        clipUsd,
+        fullyFilled: false,
+        grossMidSum: 0.976,
+        grossMidEdgeBps: 240,
+        executableVwapSum: 0.998,
+        executableGrossEdgeBps: 20,
+        takerFeesUsd: Number((6.1 * scale).toFixed(2)),
+        takerFeeBps: 122,
+        netEdgeBpsAfterFees: -102,
+        leg2DelayBps: 45,
+        netEdgeBpsAfterLegHaircut: -147,
+        expectedNetPnlUsd: Number((-7.35 * scale).toFixed(2)),
+        nakedLegWorstCaseLossUsd: Number((85.0 * scale).toFixed(2)),
+        estimatedFillProb: 0.42,
+        kellyScaleFactor: 0.162,
+        modifiedKellyFraction: 0,
+        wordingRisk: 'MEDIUM',
+        wordingTriggers: ['confirmed'],
+        crossVenueBufferRequiredBps: 1500,
+        bregmanKlDivergence: 0.0112,
+        minLegDepthUsd: 210,
+        vwapSlippageBps: 140,
+        volume24hUsd: 290000,
+        bidCompletenessEdgeBps: null,
+        legs: [],
+        rationale: 'Tail outcome order book depth below target clip.',
+      },
+      {
+        id: 'opp-pm-basis-4',
+        venue: 'polymarket',
+        structure: 'BINARY_COMPLETENESS',
+        strategy: 'BUY_ALL_ASK',
+        marketId: 'pm-bill-pass',
+        question: 'Energy permitting bill announced before 23:59 ET?',
+        category: 'politics',
+        outcomeCount: 2,
+        verdict: 'BASIS_RISK_TRAP',
+        clipUsd,
+        fullyFilled: true,
+        grossMidSum: 0.981,
+        grossMidEdgeBps: 190,
+        executableVwapSum: 0.986,
+        executableGrossEdgeBps: 140,
+        takerFeesUsd: Number((3.2 * scale).toFixed(2)),
+        takerFeeBps: 64,
+        netEdgeBpsAfterFees: 76,
+        leg2DelayBps: 18,
+        netEdgeBpsAfterLegHaircut: 58,
+        expectedNetPnlUsd: Number((2.9 * scale).toFixed(2)),
+        nakedLegWorstCaseLossUsd: Number((40.0 * scale).toFixed(2)),
+        estimatedFillProb: 0.88,
+        kellyScaleFactor: 0.2345,
+        modifiedKellyFraction: 0,
+        wordingRisk: 'HIGH_BASIS_RISK',
+        wordingTriggers: ['announced', 'before', 'ET'],
+        crossVenueBufferRequiredBps: 1500,
+        bregmanKlDivergence: 0.0063,
+        minLegDepthUsd: 2600,
+        vwapSlippageBps: 24,
+        volume24hUsd: 175000,
+        bidCompletenessEdgeBps: -18,
+        legs: [],
+        rationale: 'Resolution wording qualifiers require >=1500 bps basis buffer.',
+      },
+      {
+        id: 'opp-kalshi-coh-5',
+        venue: 'kalshi',
+        structure: 'BINARY_COMPLETENESS',
+        strategy: 'BUY_ALL_ASK',
+        marketId: 'KXSPX-5800',
+        question: 'S&P 500 closes above 5800 on Friday?',
+        category: 'standard',
+        outcomeCount: 2,
+        verdict: 'NO_ARB_COHERENT',
+        clipUsd,
+        fullyFilled: true,
+        grossMidSum: 1.002,
+        grossMidEdgeBps: -20,
+        executableVwapSum: 1.012,
+        executableGrossEdgeBps: -120,
+        takerFeesUsd: Number((4.5 * scale).toFixed(2)),
+        takerFeeBps: 90,
+        netEdgeBpsAfterFees: -210,
+        leg2DelayBps: 16,
+        netEdgeBpsAfterLegHaircut: -226,
+        expectedNetPnlUsd: Number((-11.3 * scale).toFixed(2)),
+        nakedLegWorstCaseLossUsd: Number((12.0 * scale).toFixed(2)),
+        estimatedFillProb: 0.95,
+        kellyScaleFactor: 0.2436,
+        modifiedKellyFraction: 0,
+        wordingRisk: 'LOW',
+        wordingTriggers: [],
+        crossVenueBufferRequiredBps: 0,
+        bregmanKlDivergence: 0.0004,
+        minLegDepthUsd: 6400,
+        vwapSlippageBps: 8,
+        volume24hUsd: 520000,
+        bidCompletenessEdgeBps: -180,
+        legs: [],
+        rationale: 'Book is simplex-coherent with no executable completeness edge.',
+      },
+    ],
+    methodologyNotes: {
+      polymarketSortRule: 'Explicitly sort bids DESC and asks ASC.',
+      polymarketFeeRule: 'base_fee=1000 is boolean enabled flag, quadratic rate*p*(1-p).',
+      kalshiDualityRule: 'yes_asks derived from no_dollars bids at (1-p).',
+      kalshiFeeRule: 'ceil_centicent(M*0.07*C*P*(1-P))',
+      basisRiskCitation: 'arXiv:2508.03474 cross-venue wording requires >=1500 bps buffer.',
+      bregmanProjectionNote: 'KL divergence projection distance to simplex vertex.',
+    },
+    seal: {
+      sealId: 'shadow-seal-998877665544',
+      receiptId: 'shadow-rcpt-a1b2c3d4e5f6',
+      subjectType: 'shadow_ledger_snapshot',
+      issuedAt: '2026-12-20T02:30:00.000Z',
+      sealedAt: '2026-12-20T02:30:00.000Z',
+      subjectHash: 'deadbeef1234567890abcdef12345678',
+      payloadHash: 'cafebabe9876543210fedcba98765432',
+      algorithm: 'Ed25519',
+      publicKey: 'pubKeyShadow==',
+      signature: 'sigShadow==',
+      keyMode: 'persistent',
+    },
   };
 }
 
@@ -555,6 +815,50 @@ describe('DarwinImmunePanel', () => {
         });
       }
 
+      if (url.startsWith('/api/v1/darwin/shadow-ledger/scan') && init?.method === 'POST') {
+        const body = JSON.parse(String(init.body ?? '{}')) as { clipUsd?: number };
+        const clipUsd = Number(body.clipUsd ?? 500);
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            success: true,
+            data: makeShadowLedgerPayload(clipUsd),
+            meta: {
+              timestamp: '2026-12-20T02:30:01.000Z',
+              requestId: 'req-shadow-scan-1',
+              latencyMs: 390,
+              cached: false,
+              paperTradingOnly: true,
+              provesByteCommitmentOnly: true,
+              pqcReservedAlg: 'ML-DSA-65',
+            },
+          }),
+        });
+      }
+
+      if (url.startsWith('/api/v1/darwin/shadow-ledger')) {
+        const parsed = new URL(url, 'http://localhost');
+        const clipUsd = Number(parsed.searchParams.get('clipUsd') ?? 500);
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            success: true,
+            data: makeShadowLedgerPayload(clipUsd),
+            meta: {
+              timestamp: '2026-12-20T02:30:00.000Z',
+              requestId: 'req-shadow-get-1',
+              latencyMs: 12,
+              cached: clipUsd === 500,
+              paperTradingOnly: true,
+              provesByteCommitmentOnly: true,
+              pqcReservedAlg: 'ML-DSA-65',
+            },
+          }),
+        });
+      }
+
       return Promise.reject(new Error(`Unexpected fetch URL: ${url}`));
     });
   });
@@ -921,8 +1225,156 @@ describe('DarwinImmunePanel', () => {
     expect(postCalls).toHaveLength(4);
   });
 
+  it('renders Shadow L2 Ledger tab, switches clip sizes, refreshes live scan, and exports sealed JSONL cleanly', async () => {
+    const createObjectUrlMock = vi.fn<(blob: Blob) => string>(() => 'blob:shadow-ledger-test');
+    const revokeObjectUrlMock = vi.fn();
+    const capturedBlobs: Blob[] = [];
+    const originalCreateObjectUrl = URL.createObjectURL;
+    const originalRevokeObjectUrl = URL.revokeObjectURL;
+    Object.defineProperty(URL, 'createObjectURL', {
+      configurable: true,
+      writable: true,
+      value: (blob: Blob) => {
+        capturedBlobs.push(blob);
+        return createObjectUrlMock(blob);
+      },
+    });
+    Object.defineProperty(URL, 'revokeObjectURL', {
+      configurable: true,
+      writable: true,
+      value: revokeObjectUrlMock,
+    });
+
+    const clickedDownloads: Array<{ download: string; href: string }> = [];
+    const anchorClickSpy = vi
+      .spyOn(HTMLAnchorElement.prototype, 'click')
+      .mockImplementation(function (this: HTMLAnchorElement) {
+        clickedDownloads.push({ download: this.download, href: this.href });
+      });
+
+    try {
+      const { container } = render(<DarwinImmunePanel />);
+
+      await waitFor(() => {
+        expect(screen.getByTestId('tab-shadow-l2-ledger')).toBeInTheDocument();
+      });
+
+      // Switch to Shadow L2 Ledger tab
+      fireEvent.click(screen.getByTestId('tab-shadow-l2-ledger'));
+
+      await waitFor(() => {
+        expect(screen.getByTestId('shadow-ledger-panel')).toBeInTheDocument();
+        expect(screen.getByTestId('shadow-venue-status-bar')).toBeInTheDocument();
+      });
+
+      expect(fetchMock).toHaveBeenCalledWith(
+        '/api/v1/darwin/shadow-ledger?clipUsd=500',
+        expect.objectContaining({ signal: expect.any(AbortSignal) })
+      );
+
+      // Venue status bar & safety invariant
+      const venueBar = screen.getByTestId('shadow-venue-status-bar');
+      expect(venueBar).toHaveTextContent('Polymarket CLOB LIVE (12 books)');
+      expect(venueBar).toHaveTextContent('Kalshi v2 LIVE (8 books)');
+      expect(venueBar).toHaveTextContent('Clip $500');
+      expect(screen.getByTestId('shadow-ledger-panel')).toHaveTextContent(
+        'DRY RUN // $0 RISKED // 0 ORDERS'
+      );
+
+      // Summary KPI strip
+      const kpiStrip = screen.getByTestId('shadow-kpi-strip');
+      expect(kpiStrip).toHaveTextContent('5');
+      expect(kpiStrip).toHaveTextContent('+240 bps');
+      expect(kpiStrip).toHaveTextContent('+118 bps');
+      expect(kpiStrip).toHaveTextContent('Basis Traps Flagged');
+      expect(kpiStrip).toHaveTextContent('Fee-Eaten Illusions');
+
+      // Opportunities table renders all 5 verdict classes and wording risk badges
+      const table = screen.getByTestId('shadow-opportunities-table');
+      expect(table).toHaveTextContent('NET_EDGE_EXECUTABLE');
+      expect(table).toHaveTextContent('FEE_EATEN_ILLUSION');
+      expect(table).toHaveTextContent('THIN_DEPTH');
+      expect(table).toHaveTextContent('BASIS_RISK_TRAP');
+      expect(table).toHaveTextContent('NO_ARB_COHERENT');
+      expect(table).toHaveTextContent('HIGH_BASIS_RISK');
+      expect(table).toHaveTextContent('$18.20');
+      expect(table).toHaveTextContent('-13 bps');
+
+      // Persistent Ed25519 seal badge
+      const sealBadge = screen.getByTestId('shadow-seal-badge');
+      expect(sealBadge).toHaveTextContent('Ed25519 (persistent) shadow-rcpt-');
+      expect(sealBadge).toHaveTextContent('Hash cafebabe9876');
+      expect(sealBadge).toHaveTextContent('arXiv:2508.03474');
+
+      // Switch clip size to $1,000 -> triggers GET with clipUsd=1000
+      fireEvent.click(screen.getByTestId('shadow-clip-1000'));
+      await waitFor(() => {
+        expect(screen.getByTestId('shadow-venue-status-bar')).toHaveTextContent('Clip $1,000');
+      });
+      expect(fetchMock).toHaveBeenCalledWith(
+        '/api/v1/darwin/shadow-ledger?clipUsd=1000',
+        expect.objectContaining({ signal: expect.any(AbortSignal) })
+      );
+
+      // Refresh Scan -> triggers POST /api/v1/darwin/shadow-ledger/scan
+      fireEvent.click(screen.getByTestId('shadow-refresh-scan'));
+      await waitFor(() => {
+        expect(screen.getByTestId('darwin-inline-toast')).toHaveTextContent(
+          /Shadow L2 scan sealed at \$1,000/i
+        );
+      });
+      const scanCall = fetchMock.mock.calls.find(
+        ([url, init]) => url === '/api/v1/darwin/shadow-ledger/scan' && init?.method === 'POST'
+      );
+      expect(scanCall).toBeDefined();
+      expect(JSON.parse(String(scanCall?.[1]?.body))).toEqual({
+        clipUsd: 1000,
+        forceRefresh: true,
+      });
+
+      // Export JSONL -> downloads single-line sealed snapshot
+      fireEvent.click(screen.getByTestId('shadow-export-jsonl'));
+      expect(createObjectUrlMock).toHaveBeenCalledTimes(1);
+      expect(revokeObjectUrlMock).toHaveBeenCalledTimes(1);
+      expect(clickedDownloads).toHaveLength(1);
+      expect(clickedDownloads[0]?.download).toMatch(/^shadow-ledger-1000usd-.*\.jsonl$/);
+      expect(capturedBlobs[0]?.type).toBe('application/x-ndjson;charset=utf-8');
+
+      const exportedText = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result ?? ''));
+        reader.onerror = () => reject(reader.error ?? new Error('FileReader error'));
+        reader.readAsText(capturedBlobs[0]!);
+      });
+      expect(exportedText.endsWith('\n')).toBe(true);
+      const parsedLine = JSON.parse(exportedText.trim()) as ShadowLedgerReport;
+      expect(parsedLine.dryRun).toBe(true);
+      expect(parsedLine.ordersPlaced).toBe(0);
+      expect(parsedLine.capitalRiskedUsd).toBe(0);
+      expect(parsedLine.clipUsd).toBe(1000);
+      expect(parsedLine.seal.receiptId).toBe('shadow-rcpt-a1b2c3d4e5f6');
+
+      // Zero em dashes or en dashes in rendered Shadow L2 Ledger UI
+      expect(container.textContent ?? '').not.toContain('\u2014');
+      expect(container.textContent ?? '').not.toContain('\u2013');
+    } finally {
+      anchorClickSpy.mockRestore();
+      Object.defineProperty(URL, 'createObjectURL', {
+        configurable: true,
+        writable: true,
+        value: originalCreateObjectUrl,
+      });
+      Object.defineProperty(URL, 'revokeObjectURL', {
+        configurable: true,
+        writable: true,
+        value: originalRevokeObjectUrl,
+      });
+    }
+  });
+
   it('contains zero em dashes in source and rendered UI', async () => {
     expect(darwinPanelSource).not.toContain('\u2014');
+    expect(darwinPanelSource).not.toContain('\u2013');
 
     const { container } = render(<DarwinImmunePanel />);
     await waitFor(() => {

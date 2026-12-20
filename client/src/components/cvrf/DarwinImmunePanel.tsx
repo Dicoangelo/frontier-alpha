@@ -9,6 +9,7 @@ import {
   ChevronDown,
   ChevronUp,
   Copy,
+  Download,
   ExternalLink,
   FlaskConical,
   Info,
@@ -233,6 +234,156 @@ export interface PreMortemApiReport {
   seal: Ed25519SealSnippet;
 }
 
+export type ShadowVenue = 'polymarket' | 'kalshi';
+export type ShadowMarketStructure = 'BINARY_COMPLETENESS' | 'MULTI_OUTCOME_SIMPLEX';
+export type ShadowStrategy = 'BUY_ALL_ASK' | 'SELL_ALL_BID';
+export type ShadowMarketCategory = 'standard' | 'crypto' | 'econ' | 'politics' | 'macro' | 'sports';
+export type ShadowWordingRisk = 'LOW' | 'MEDIUM' | 'HIGH_BASIS_RISK';
+export type ShadowVerdict =
+  | 'NET_EDGE_EXECUTABLE'
+  | 'FEE_EATEN_ILLUSION'
+  | 'THIN_DEPTH'
+  | 'NO_ARB_COHERENT'
+  | 'BASIS_RISK_TRAP';
+
+export interface ShadowLegExecution {
+  outcomeLabel: string;
+  tokenId: string;
+  side: 'BUY' | 'SELL';
+  topOfBookPrice: number;
+  midPrice: number;
+  spreadBps: number;
+  avgFillPrice: number;
+  worstLevelPrice: number;
+  sharesFilled: number;
+  notionalUsd: number;
+  depthAvailableUsd: number;
+  vwapSlippageBps: number;
+  levelsConsumed: number;
+  fullyFilled: boolean;
+  takerFeeUsd: number;
+  feeRateApplied: number;
+  baseFeeEnabled: boolean;
+}
+
+export interface ShadowOpportunity {
+  id: string;
+  venue: ShadowVenue;
+  structure: ShadowMarketStructure;
+  strategy: ShadowStrategy;
+  marketId: string;
+  question: string;
+  category: ShadowMarketCategory;
+  outcomeCount: number;
+  verdict: ShadowVerdict;
+  clipUsd: number;
+  fullyFilled: boolean;
+  grossMidSum: number;
+  grossMidEdgeBps: number;
+  executableVwapSum: number;
+  executableGrossEdgeBps: number;
+  takerFeesUsd: number;
+  takerFeeBps: number;
+  netEdgeBpsAfterFees: number;
+  leg2DelayBps: number;
+  netEdgeBpsAfterLegHaircut: number;
+  expectedNetPnlUsd: number;
+  nakedLegWorstCaseLossUsd: number;
+  estimatedFillProb: number;
+  kellyScaleFactor: number;
+  modifiedKellyFraction: number;
+  wordingRisk: ShadowWordingRisk;
+  wordingTriggers: string[];
+  crossVenueBufferRequiredBps: number;
+  bregmanKlDivergence: number;
+  minLegDepthUsd: number;
+  vwapSlippageBps: number;
+  volume24hUsd: number;
+  bidCompletenessEdgeBps: number | null;
+  legs: ShadowLegExecution[];
+  rationale: string;
+}
+
+export interface ShadowVenueStatus {
+  live: boolean;
+  marketsFetched: number;
+  booksFetched: number;
+  simplexEventsScanned: number;
+  latencyMs: number;
+  feeModel: string;
+  error?: string;
+}
+
+export interface ShadowLedgerSummary {
+  scannedMarkets: number;
+  binaryMarketsScanned: number;
+  simplexEventsScanned: number;
+  bestGrossMidEdgeBps: number;
+  avgGrossMidEdgeBps: number;
+  bestExecutableNetEdgeBps: number;
+  executableCount: number;
+  feeEatenCount: number;
+  thinDepthCount: number;
+  basisTrapsFlagged: number;
+  highWordingRiskCount: number;
+  coherentCount: number;
+  totalDepthScannedUsd: number;
+}
+
+export interface ShadowLedgerReport {
+  engine: 'frontier-alpha-polytope-shadow-l2-v1';
+  dryRun: true;
+  ordersPlaced: 0;
+  capitalRiskedUsd: 0;
+  paperTradingOnly: true;
+  provesByteCommitmentOnly: true;
+  source:
+    | 'live_clob_l2'
+    | 'partial_live_fallback'
+    | 'deterministic_offline_fallback'
+    | 'custom_override';
+  asOfUtc: string;
+  clipUsd: number;
+  venues: {
+    polymarket: ShadowVenueStatus;
+    kalshi: ShadowVenueStatus;
+  };
+  summary: ShadowLedgerSummary;
+  opportunities: ShadowOpportunity[];
+  methodologyNotes: {
+    polymarketSortRule: string;
+    polymarketFeeRule: string;
+    kalshiDualityRule: string;
+    kalshiFeeRule: string;
+    basisRiskCitation: string;
+    bregmanProjectionNote: string;
+  };
+  seal: {
+    sealId: string;
+    receiptId: string;
+    subjectType: 'shadow_ledger_snapshot';
+    issuedAt: string;
+    sealedAt: string;
+    subjectHash: string;
+    payloadHash: string;
+    algorithm: 'Ed25519';
+    publicKey: string;
+    signature: string;
+    keyMode: 'persistent' | 'ephemeral';
+  };
+}
+
+export interface ShadowLedgerApiMeta {
+  timestamp?: string;
+  requestId?: string;
+  latencyMs?: number;
+  cached?: boolean;
+  paperTradingOnly?: true;
+  provesByteCommitmentOnly?: true;
+  pqcReservedAlg?: string;
+}
+
+type PanelViewTab = 'overview' | 'shadow-ledger';
 type FalsificationPresetId = 'dead-salmon' | 'crowded-clone' | 'orthogonal-alpha';
 type GlossaryTermId = 'har-rv' | 'kim-jo-bn' | 'bh-fdr' | 'crowding-r0';
 type SleeveFilter = 'all' | 'core-equity' | 'defensive-reserve';
@@ -273,6 +424,51 @@ const CAPITAL_PRESETS: ReadonlyArray<{ label: string; value: number }> = [
   { label: '$100K', value: 100000 },
   { label: '$250K', value: 250000 },
 ];
+
+const SHADOW_CLIP_PRESETS: ReadonlyArray<{ label: string; value: number }> = [
+  { label: '$100', value: 100 },
+  { label: '$500', value: 500 },
+  { label: '$1,000', value: 1000 },
+  { label: '$2,500', value: 2500 },
+];
+
+function shadowVerdictBadgeClass(verdict: ShadowVerdict): string {
+  switch (verdict) {
+    case 'NET_EDGE_EXECUTABLE':
+      return 'border-emerald-400/45 bg-emerald-500/15 text-emerald-200';
+    case 'FEE_EATEN_ILLUSION':
+      return 'border-amber-400/45 bg-amber-500/15 text-amber-200';
+    case 'THIN_DEPTH':
+      return 'border-sky-400/45 bg-sky-500/15 text-sky-200';
+    case 'BASIS_RISK_TRAP':
+      return 'border-rose-400/45 bg-rose-500/15 text-rose-200';
+    case 'NO_ARB_COHERENT':
+    default:
+      return 'border-white/15 bg-white/10 text-gray-200';
+  }
+}
+
+function shadowWordingBadgeClass(risk: ShadowWordingRisk): string {
+  switch (risk) {
+    case 'HIGH_BASIS_RISK':
+      return 'border-rose-400/45 bg-rose-500/15 text-rose-200';
+    case 'MEDIUM':
+      return 'border-amber-400/40 bg-amber-500/15 text-amber-200';
+    case 'LOW':
+    default:
+      return 'border-emerald-400/35 bg-emerald-500/10 text-emerald-200';
+  }
+}
+
+function formatSignedBps(val: number): string {
+  const rounded = Number.isFinite(val) ? val : 0;
+  return `${rounded > 0 ? '+' : ''}${rounded.toFixed(0)}`;
+}
+
+function formatExactUsd(val: number): string {
+  const safe = Number.isFinite(val) ? val : 0;
+  return `$${safe.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
 
 const GLOSSARY_ENTRIES: ReadonlyArray<GlossaryEntry> = [
   {
@@ -883,10 +1079,20 @@ export function DarwinImmunePanel() {
   const [tomographyResult, setTomographyResult] = useState<TomographyApiReport | null>(null);
   const [tomographyError, setTomographyError] = useState<string | null>(null);
 
+  const [activeTab, setActiveTab] = useState<PanelViewTab>('overview');
+  const [shadowClipUsd, setShadowClipUsd] = useState<number>(500);
+  const [shadowReport, setShadowReport] = useState<ShadowLedgerReport | null>(null);
+  const [shadowMeta, setShadowMeta] = useState<ShadowLedgerApiMeta | null>(null);
+  const [shadowLoading, setShadowLoading] = useState<boolean>(false);
+  const [shadowRefreshing, setShadowRefreshing] = useState<boolean>(false);
+  const [shadowError, setShadowError] = useState<string | null>(null);
+  const [expandedShadowOppId, setExpandedShadowOppId] = useState<string | null>(null);
+
   const falsifyAbortRef = useRef<AbortController | null>(null);
   const polytopeAbortRef = useRef<AbortController | null>(null);
   const premortemAbortRef = useRef<AbortController | null>(null);
   const tomographyAbortRef = useRef<AbortController | null>(null);
+  const shadowAbortRef = useRef<AbortController | null>(null);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const toastCounterRef = useRef<number>(0);
@@ -977,11 +1183,54 @@ export function DarwinImmunePanel() {
   }, [openGlossary]);
 
   useEffect(() => {
+    if (activeTab !== 'shadow-ledger') return;
+    shadowAbortRef.current?.abort();
+    const controller = new AbortController();
+    shadowAbortRef.current = controller;
+
+    setShadowLoading(true);
+    setShadowRefreshing(false);
+    setShadowError(null);
+
+    fetch(`/api/v1/darwin/shadow-ledger?clipUsd=${shadowClipUsd}`, { signal: controller.signal })
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
+      .then(
+        (json: {
+          success?: boolean;
+          data?: ShadowLedgerReport;
+          meta?: ShadowLedgerApiMeta;
+          error?: { message?: string };
+        }) => {
+          if (controller.signal.aborted) return;
+          if (json.success && json.data) {
+            setShadowReport(json.data);
+            setShadowMeta(json.meta ?? null);
+            setShadowError(null);
+          } else {
+            setShadowError(json.error?.message ?? 'Shadow L2 ledger returned invalid payload');
+          }
+        }
+      )
+      .catch((err: unknown) => {
+        if (controller.signal.aborted) return;
+        if (err instanceof Error && err.name === 'AbortError') return;
+        setShadowError('Live Shadow L2 ledger unavailable');
+      })
+      .finally(() => {
+        if (controller.signal.aborted) return;
+        setShadowLoading(false);
+      });
+
+    return () => controller.abort();
+  }, [activeTab, shadowClipUsd]);
+
+  useEffect(() => {
     return () => {
       falsifyAbortRef.current?.abort();
       polytopeAbortRef.current?.abort();
       premortemAbortRef.current?.abort();
       tomographyAbortRef.current?.abort();
+      shadowAbortRef.current?.abort();
       if (copyTimerRef.current) {
         clearTimeout(copyTimerRef.current);
       }
@@ -1210,6 +1459,78 @@ export function DarwinImmunePanel() {
       if (!controller.signal.aborted) {
         setTomographyRunning(false);
       }
+    }
+  };
+
+  const handleRefreshShadowLedger = async () => {
+    shadowAbortRef.current?.abort();
+    const controller = new AbortController();
+    shadowAbortRef.current = controller;
+
+    setShadowRefreshing(true);
+    setShadowError(null);
+
+    try {
+      const response = await fetch('/api/v1/darwin/shadow-ledger/scan', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ clipUsd: shadowClipUsd, forceRefresh: true }),
+        signal: controller.signal,
+      });
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
+      }
+      const json = (await response.json()) as {
+        success?: boolean;
+        data?: ShadowLedgerReport;
+        meta?: ShadowLedgerApiMeta;
+        error?: { message?: string };
+      };
+      if (controller.signal.aborted) return;
+
+      if (json.success && json.data) {
+        setShadowReport(json.data);
+        setShadowMeta(json.meta ?? null);
+        pushToast(
+          `Shadow L2 scan sealed at ${formatUsd(json.data.clipUsd)} (${json.data.summary.scannedMarkets} markets, ${json.data.summary.executableCount} executable, Ed25519 ${json.data.seal.receiptId.slice(0, 8)}).`,
+          'success'
+        );
+      } else {
+        setShadowError(json.error?.message ?? 'Shadow L2 scan returned invalid payload');
+      }
+    } catch (err: unknown) {
+      if (controller.signal.aborted) return;
+      if (err instanceof Error && err.name === 'AbortError') return;
+      setShadowError('Failed to refresh live Shadow L2 ledger');
+    } finally {
+      if (!controller.signal.aborted) {
+        setShadowRefreshing(false);
+      }
+    }
+  };
+
+  const handleExportShadowJsonl = () => {
+    if (!shadowReport) return;
+    const jsonlLine = `${JSON.stringify(shadowReport)}\n`;
+    const stamp = shadowReport.asOfUtc.replace(/[:.]/g, '-');
+    const filename = `shadow-ledger-${shadowReport.clipUsd}usd-${stamp}.jsonl`;
+    try {
+      const blob = new Blob([jsonlLine], { type: 'application/x-ndjson;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = filename;
+      anchor.rel = 'noopener';
+      document.body.appendChild(anchor);
+      anchor.click();
+      document.body.removeChild(anchor);
+      URL.revokeObjectURL(url);
+      pushToast(
+        `Exported sealed JSONL record (${filename}, Ed25519 ${shadowReport.seal.receiptId.slice(0, 8)}).`,
+        'success'
+      );
+    } catch {
+      pushToast('JSONL export unavailable in this browser context.', 'warning');
     }
   };
 
@@ -1581,6 +1902,52 @@ export function DarwinImmunePanel() {
         </div>
       </div>
 
+      {/* Primary View Switcher */}
+      <div
+        role="tablist"
+        aria-label="Darwin command panel views"
+        className="flex flex-wrap items-center gap-2 border-b pb-3"
+        style={{ borderColor: 'rgba(255, 255, 255, 0.08)' }}
+      >
+        <button
+          id="darwin-tab-overview"
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'overview'}
+          aria-controls="darwin-tabpanel-overview"
+          onClick={() => setActiveTab('overview')}
+          className={`mono text-xs font-semibold px-3.5 py-2 rounded-lg border transition-all motion-reduce:transition-none inline-flex items-center gap-2 ${FOCUS_RING_CLASS} ${
+            activeTab === 'overview'
+              ? 'border-purple-400/75 bg-purple-500/25 text-white shadow-[0_0_18px_-6px_rgba(168,85,247,0.85)]'
+              : 'border-white/10 bg-black/35 text-gray-300 hover:border-purple-400/45 hover:text-white'
+          }`}
+        >
+          <ShieldCheck className="w-3.5 h-3.5 text-purple-300" aria-hidden="true" />
+          <span>Darwin Gate &amp; Tomography</span>
+        </button>
+
+        <button
+          id="darwin-tab-shadow-ledger"
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'shadow-ledger'}
+          aria-controls="darwin-tabpanel-shadow-ledger"
+          data-testid="tab-shadow-l2-ledger"
+          onClick={() => setActiveTab('shadow-ledger')}
+          className={`mono text-xs font-semibold px-3.5 py-2 rounded-lg border transition-all motion-reduce:transition-none inline-flex items-center gap-2 ${FOCUS_RING_CLASS} ${
+            activeTab === 'shadow-ledger'
+              ? 'border-sky-400/75 bg-sky-500/20 text-white shadow-[0_0_18px_-6px_rgba(56,189,248,0.75)]'
+              : 'border-white/10 bg-black/35 text-gray-300 hover:border-sky-400/45 hover:text-white'
+          }`}
+        >
+          <Radar className="w-3.5 h-3.5 text-sky-300" aria-hidden="true" />
+          <span>Shadow L2 Ledger</span>
+          <span className="text-[9px] uppercase tracking-[0.14em] px-1.5 py-0.5 rounded border border-emerald-400/40 bg-emerald-500/15 text-emerald-200">
+            $0 Risked
+          </span>
+        </button>
+      </div>
+
       {/* Accessible Inline Toast Feedback Banner */}
       <div aria-live="polite" aria-atomic="true">
         {toast && (
@@ -1596,7 +1963,7 @@ export function DarwinImmunePanel() {
           >
             <div className="flex items-center gap-2 min-w-0">
               <Check className="w-4 h-4 shrink-0" aria-hidden="true" />
-              <span className="mono text-[11px]">{toast.message}</span>
+              <span className="mono text-[11px] break-words">{toast.message}</span>
             </div>
             <button
               type="button"
@@ -1609,6 +1976,562 @@ export function DarwinImmunePanel() {
           </div>
         )}
       </div>
+
+      {activeTab === 'shadow-ledger' ? (
+        <div
+          id="darwin-tabpanel-shadow-ledger"
+          role="tabpanel"
+          aria-labelledby="darwin-tab-shadow-ledger"
+          data-testid="shadow-ledger-panel"
+          className="space-y-4 min-w-0"
+        >
+          {/* Shadow Ledger Header & Actions */}
+          <div
+            className="rounded-xl p-4 border space-y-3.5 min-w-0"
+            style={{
+              background:
+                'linear-gradient(135deg, rgba(56, 189, 248, 0.09) 0%, rgba(16, 17, 27, 0.9) 55%, rgba(168, 85, 247, 0.12) 100%)',
+              borderColor: 'rgba(56, 189, 248, 0.28)',
+            }}
+          >
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="mono text-[10px] uppercase tracking-[0.22em] text-sky-200 break-words">
+                  POLYTOPE-ORACLE L2 Audit · Read-Only Public CLOBs
+                </p>
+                <h4 className="text-base font-semibold text-gray-100 mt-0.5">
+                  Executable-Depth Shadow L2 Ledger
+                </h4>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  data-testid="shadow-export-jsonl"
+                  onClick={handleExportShadowJsonl}
+                  disabled={!shadowReport}
+                  className={`mono text-[11px] font-semibold px-3 py-1.5 rounded-lg border border-purple-400/50 bg-purple-500/20 text-purple-100 hover:bg-purple-500/30 disabled:opacity-50 transition-colors motion-reduce:transition-none inline-flex items-center gap-1.5 ${FOCUS_RING_CLASS}`}
+                >
+                  <Download className="w-3.5 h-3.5 text-purple-200" aria-hidden="true" />
+                  <span>Export JSONL</span>
+                </button>
+
+                <button
+                  type="button"
+                  data-testid="shadow-refresh-scan"
+                  onClick={handleRefreshShadowLedger}
+                  disabled={shadowLoading || shadowRefreshing}
+                  className={`mono text-[11px] font-semibold px-3 py-1.5 rounded-lg border border-sky-400/55 bg-sky-500/20 text-sky-100 hover:bg-sky-500/30 disabled:opacity-50 transition-colors motion-reduce:transition-none inline-flex items-center gap-1.5 ${FOCUS_RING_CLASS}`}
+                >
+                  <RefreshCw
+                    className={`w-3.5 h-3.5 ${shadowLoading || shadowRefreshing ? 'animate-spin motion-reduce:animate-none' : ''}`}
+                    aria-hidden="true"
+                  />
+                  <span>{shadowRefreshing ? 'Scanning...' : 'Refresh Scan'}</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Clip-Size Selector Pills */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-2 border-t border-white/10">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="mono text-[10px] uppercase tracking-[0.2em] text-gray-400">
+                  Target Clip Size
+                </span>
+                <div
+                  className="flex flex-wrap items-center gap-1.5"
+                  role="group"
+                  aria-label="Shadow ledger clip size"
+                >
+                  {SHADOW_CLIP_PRESETS.map((preset) => {
+                    const selected = shadowClipUsd === preset.value;
+                    return (
+                      <button
+                        key={preset.value}
+                        type="button"
+                        aria-pressed={selected}
+                        data-testid={`shadow-clip-${preset.value}`}
+                        onClick={() => setShadowClipUsd(preset.value)}
+                        className={`mono text-xs font-semibold px-3 py-1.5 rounded-lg border transition-all motion-reduce:transition-none animate-press ${FOCUS_RING_CLASS} ${
+                          selected
+                            ? 'border-sky-400/75 bg-sky-500/25 text-white shadow-[0_0_16px_-6px_rgba(56,189,248,0.8)]'
+                            : 'border-white/10 bg-black/35 text-gray-300 hover:border-purple-400/45 hover:text-white'
+                        }`}
+                      >
+                        {preset.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <span className="mono text-[10px] text-gray-300 uppercase tracking-[0.14em] px-2.5 py-1 rounded-md border border-amber-400/35 bg-amber-500/12 self-start sm:self-auto">
+                DRY RUN // $0 RISKED // 0 ORDERS
+              </span>
+            </div>
+
+            {/* Venue Status Bar */}
+            {shadowReport && (
+              <div
+                data-testid="shadow-venue-status-bar"
+                className="flex flex-wrap items-center gap-1.5 mono text-[10px] tabular-nums"
+              >
+                <span
+                  className={`px-2.5 py-1 rounded-full border ${
+                    shadowReport.venues.polymarket.live
+                      ? 'border-emerald-400/40 bg-emerald-500/15 text-emerald-200'
+                      : 'border-amber-400/40 bg-amber-500/15 text-amber-200'
+                  }`}
+                >
+                  Polymarket CLOB{' '}
+                  {shadowReport.venues.polymarket.live
+                    ? `LIVE (${shadowReport.venues.polymarket.booksFetched} books)`
+                    : 'FALLBACK'}{' '}
+                  · {shadowReport.venues.polymarket.latencyMs}ms
+                </span>
+
+                <span
+                  className={`px-2.5 py-1 rounded-full border ${
+                    shadowReport.venues.kalshi.live
+                      ? 'border-sky-400/40 bg-sky-500/15 text-sky-200'
+                      : 'border-amber-400/40 bg-amber-500/15 text-amber-200'
+                  }`}
+                >
+                  Kalshi v2{' '}
+                  {shadowReport.venues.kalshi.live
+                    ? `LIVE (${shadowReport.venues.kalshi.booksFetched} books)`
+                    : 'FALLBACK'}{' '}
+                  · {shadowReport.venues.kalshi.latencyMs}ms
+                </span>
+
+                <span className="px-2.5 py-1 rounded-full border border-white/15 bg-black/40 text-gray-200">
+                  {shadowReport.source}
+                  {shadowMeta?.cached ? ' (cached)' : ''}
+                </span>
+
+                <span className="px-2.5 py-1 rounded-full border border-purple-400/35 bg-purple-500/15 text-purple-200">
+                  Clip {formatUsd(shadowReport.clipUsd)}
+                </span>
+              </div>
+            )}
+          </div>
+
+          {shadowError && (
+            <div
+              role="alert"
+              className="rounded-lg px-3.5 py-2.5 border border-rose-400/40 bg-rose-500/15 text-xs text-rose-200 flex items-center gap-2"
+            >
+              <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>{shadowError}</span>
+            </div>
+          )}
+
+          {shadowLoading && !shadowReport && (
+            <div
+              className="rounded-xl border p-5 mono text-xs uppercase tracking-[0.2em] text-gray-400"
+              style={{
+                background: 'rgba(16, 17, 27, 0.8)',
+                borderColor: 'rgba(255, 255, 255, 0.09)',
+              }}
+            >
+              Fetching live Polymarket CLOB + Kalshi v2 executable depth...
+            </div>
+          )}
+
+          {shadowReport && (
+            <>
+              {/* Summary KPI Strip */}
+              <div
+                data-testid="shadow-kpi-strip"
+                className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-2.5"
+              >
+                <div
+                  className="rounded-lg p-3 border min-w-0"
+                  style={{
+                    background: 'rgba(5, 5, 8, 0.72)',
+                    borderColor: 'rgba(255, 255, 255, 0.08)',
+                  }}
+                >
+                  <p className="mono text-[10px] uppercase text-gray-400">Scanned Markets</p>
+                  <p className="mono text-lg font-bold text-gray-100 mt-1 tabular-nums">
+                    {shadowReport.summary.scannedMarkets}
+                  </p>
+                  <p className="mono text-[10px] text-gray-400 mt-0.5 tabular-nums">
+                    {shadowReport.summary.binaryMarketsScanned} bin /{' '}
+                    {shadowReport.summary.simplexEventsScanned} simplex
+                  </p>
+                </div>
+
+                <div
+                  className="rounded-lg p-3 border min-w-0"
+                  style={{
+                    background: 'rgba(5, 5, 8, 0.72)',
+                    borderColor: 'rgba(255, 255, 255, 0.08)',
+                  }}
+                >
+                  <p className="mono text-[10px] uppercase text-gray-400">Gross Mid Illusion</p>
+                  <p className="mono text-lg font-bold text-amber-300 mt-1 tabular-nums">
+                    {formatSignedBps(shadowReport.summary.bestGrossMidEdgeBps)} bps
+                  </p>
+                  <p className="mono text-[10px] text-gray-400 mt-0.5 tabular-nums">
+                    avg {formatSignedBps(shadowReport.summary.avgGrossMidEdgeBps)} bps
+                  </p>
+                </div>
+
+                <div
+                  className="rounded-lg p-3 border min-w-0"
+                  style={{
+                    background: 'rgba(5, 5, 8, 0.72)',
+                    borderColor: 'rgba(255, 255, 255, 0.08)',
+                  }}
+                >
+                  <p className="mono text-[10px] uppercase text-gray-400">Executable Net Edge</p>
+                  <p
+                    className={`mono text-lg font-bold mt-1 tabular-nums ${
+                      shadowReport.summary.bestExecutableNetEdgeBps > 0
+                        ? 'text-emerald-300'
+                        : 'text-gray-200'
+                    }`}
+                  >
+                    {formatSignedBps(shadowReport.summary.bestExecutableNetEdgeBps)} bps
+                  </p>
+                  <p className="mono text-[10px] text-gray-400 mt-0.5 tabular-nums">
+                    {shadowReport.summary.executableCount} executable
+                  </p>
+                </div>
+
+                <div
+                  className="rounded-lg p-3 border min-w-0"
+                  style={{
+                    background: 'rgba(5, 5, 8, 0.72)',
+                    borderColor: 'rgba(255, 255, 255, 0.08)',
+                  }}
+                >
+                  <p className="mono text-[10px] uppercase text-gray-400">Basis Traps Flagged</p>
+                  <p
+                    className={`mono text-lg font-bold mt-1 tabular-nums ${
+                      shadowReport.summary.basisTrapsFlagged > 0
+                        ? 'text-rose-300'
+                        : 'text-emerald-300'
+                    }`}
+                  >
+                    {shadowReport.summary.basisTrapsFlagged}
+                  </p>
+                  <p className="mono text-[10px] text-gray-400 mt-0.5 tabular-nums">
+                    {shadowReport.summary.highWordingRiskCount} high wording
+                  </p>
+                </div>
+
+                <div
+                  className="rounded-lg p-3 border min-w-0 col-span-2 sm:col-span-1"
+                  style={{
+                    background: 'rgba(5, 5, 8, 0.72)',
+                    borderColor: 'rgba(255, 255, 255, 0.08)',
+                  }}
+                >
+                  <p className="mono text-[10px] uppercase text-gray-400">Fee-Eaten Illusions</p>
+                  <p
+                    className={`mono text-lg font-bold mt-1 tabular-nums ${
+                      shadowReport.summary.feeEatenCount > 0 ? 'text-amber-300' : 'text-gray-200'
+                    }`}
+                  >
+                    {shadowReport.summary.feeEatenCount}
+                  </p>
+                  <p className="mono text-[10px] text-gray-400 mt-0.5 tabular-nums">
+                    {shadowReport.summary.thinDepthCount} thin depth
+                  </p>
+                </div>
+              </div>
+
+              {/* Opportunities Desktop Table */}
+              <div
+                className="hidden md:block rounded-xl border overflow-hidden"
+                style={{
+                  background: 'rgba(16, 17, 27, 0.84)',
+                  borderColor: 'rgba(255, 255, 255, 0.09)',
+                }}
+              >
+                <div className="overflow-x-auto">
+                  <table
+                    data-testid="shadow-opportunities-table"
+                    className="w-full text-left text-xs border-collapse"
+                  >
+                    <thead>
+                      <tr className="border-b border-white/10 mono text-[10px] uppercase text-gray-400 bg-black/30">
+                        <th className="py-2.5 pl-3.5 pr-2 whitespace-nowrap">Venue</th>
+                        <th className="py-2.5 px-2">Market / Event</th>
+                        <th className="py-2.5 px-2 whitespace-nowrap">Verdict</th>
+                        <th className="py-2.5 px-2 text-right whitespace-nowrap">
+                          Gross -&gt; Net (bps)
+                        </th>
+                        <th className="py-2.5 px-2 text-right whitespace-nowrap">Taker Fees</th>
+                        <th className="py-2.5 px-2 text-right whitespace-nowrap">Leg-2 Haircut</th>
+                        <th className="py-2.5 px-2 whitespace-nowrap">Wording Risk</th>
+                        <th className="py-2.5 pl-2 pr-3.5 text-right whitespace-nowrap">
+                          Naked-Leg Loss
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {shadowReport.opportunities.length === 0 ? (
+                        <tr>
+                          <td
+                            colSpan={8}
+                            className="py-6 px-4 text-center mono text-xs text-gray-400"
+                          >
+                            No opportunities returned for this scan.
+                          </td>
+                        </tr>
+                      ) : (
+                        shadowReport.opportunities.map((opp) => {
+                          const isExpanded = expandedShadowOppId === opp.id;
+                          return (
+                            <tr
+                              key={opp.id}
+                              data-testid={`shadow-opp-row-${opp.id}`}
+                              onClick={() =>
+                                setExpandedShadowOppId((prev) => (prev === opp.id ? null : opp.id))
+                              }
+                              className="border-b border-white/5 hover:bg-white/[0.03] transition-colors motion-reduce:transition-none cursor-pointer align-top"
+                            >
+                              <td className="py-2.5 pl-3.5 pr-2 whitespace-nowrap">
+                                <span
+                                  className={`mono text-[10px] font-semibold uppercase px-2 py-0.5 rounded border ${
+                                    opp.venue === 'polymarket'
+                                      ? 'border-purple-400/40 bg-purple-500/15 text-purple-200'
+                                      : 'border-sky-400/40 bg-sky-500/15 text-sky-200'
+                                  }`}
+                                >
+                                  {opp.venue === 'polymarket' ? 'PM' : 'KALSHI'}
+                                </span>
+                                <p className="mono text-[9px] text-gray-400 mt-1">
+                                  {opp.structure === 'MULTI_OUTCOME_SIMPLEX'
+                                    ? `SIMPLEX (${opp.outcomeCount})`
+                                    : 'BINARY'}
+                                </p>
+                              </td>
+                              <td className="py-2.5 px-2 min-w-[200px] max-w-[320px]">
+                                <p className="text-gray-100 font-medium leading-snug break-words">
+                                  {opp.question}
+                                </p>
+                                <p className="mono text-[10px] text-gray-400 mt-1 tabular-nums">
+                                  {opp.strategy} · {opp.category} · D_KL{' '}
+                                  {opp.bregmanKlDivergence.toFixed(4)}
+                                  {isExpanded ? ` · ${opp.rationale}` : ''}
+                                </p>
+                              </td>
+                              <td className="py-2.5 px-2 whitespace-nowrap">
+                                <span
+                                  className={`mono text-[10px] font-semibold px-2 py-0.5 rounded-full border ${shadowVerdictBadgeClass(
+                                    opp.verdict
+                                  )}`}
+                                >
+                                  {opp.verdict}
+                                </span>
+                              </td>
+                              <td className="py-2.5 px-2 text-right mono whitespace-nowrap tabular-nums">
+                                <span className="text-gray-300">
+                                  {formatSignedBps(opp.grossMidEdgeBps)}
+                                </span>
+                                <span className="text-gray-500 mx-1">-&gt;</span>
+                                <span
+                                  className={
+                                    opp.netEdgeBpsAfterLegHaircut > 0
+                                      ? 'font-bold text-emerald-300'
+                                      : 'font-semibold text-amber-200'
+                                  }
+                                >
+                                  {formatSignedBps(opp.netEdgeBpsAfterLegHaircut)}
+                                </span>
+                              </td>
+                              <td className="py-2.5 px-2 text-right mono text-gray-200 whitespace-nowrap tabular-nums">
+                                {formatExactUsd(opp.takerFeesUsd)}
+                                <span className="block text-[9px] text-gray-400">
+                                  {opp.takerFeeBps.toFixed(0)} bps
+                                </span>
+                              </td>
+                              <td className="py-2.5 px-2 text-right mono text-purple-200 whitespace-nowrap tabular-nums">
+                                -{opp.leg2DelayBps.toFixed(0)} bps
+                              </td>
+                              <td className="py-2.5 px-2 whitespace-nowrap">
+                                <span
+                                  className={`mono text-[10px] px-2 py-0.5 rounded-full border ${shadowWordingBadgeClass(
+                                    opp.wordingRisk
+                                  )}`}
+                                >
+                                  {opp.wordingRisk}
+                                </span>
+                                {opp.wordingTriggers.length > 0 && (
+                                  <p className="mono text-[9px] text-gray-400 mt-1 max-w-[140px] truncate">
+                                    {opp.wordingTriggers.slice(0, 3).join(', ')}
+                                  </p>
+                                )}
+                              </td>
+                              <td className="py-2.5 pl-2 pr-3.5 text-right mono text-rose-200 whitespace-nowrap tabular-nums">
+                                {formatExactUsd(opp.nakedLegWorstCaseLossUsd)}
+                              </td>
+                            </tr>
+                          );
+                        })
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              {/* Opportunities Mobile Cards (0px overflow at 390px) */}
+              <div
+                data-testid="shadow-opportunities-cards"
+                className="md:hidden space-y-2.5 min-w-0"
+              >
+                {shadowReport.opportunities.length === 0 ? (
+                  <div
+                    className="rounded-xl p-4 border text-center mono text-xs text-gray-400"
+                    style={{
+                      background: 'rgba(16, 17, 27, 0.84)',
+                      borderColor: 'rgba(255, 255, 255, 0.09)',
+                    }}
+                  >
+                    No opportunities returned for this scan.
+                  </div>
+                ) : (
+                  shadowReport.opportunities.map((opp) => (
+                    <div
+                      key={`card-${opp.id}`}
+                      data-testid={`shadow-opp-card-${opp.id}`}
+                      className="rounded-xl p-3.5 border space-y-2.5 min-w-0"
+                      style={{
+                        background: 'rgba(16, 17, 27, 0.86)',
+                        borderColor: 'rgba(255, 255, 255, 0.09)',
+                      }}
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-1.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span
+                            className={`mono text-[10px] font-semibold uppercase px-2 py-0.5 rounded border ${
+                              opp.venue === 'polymarket'
+                                ? 'border-purple-400/40 bg-purple-500/15 text-purple-200'
+                                : 'border-sky-400/40 bg-sky-500/15 text-sky-200'
+                            }`}
+                          >
+                            {opp.venue === 'polymarket' ? 'PM' : 'KALSHI'}
+                          </span>
+                          <span className="mono text-[9px] text-gray-400">
+                            {opp.structure === 'MULTI_OUTCOME_SIMPLEX'
+                              ? `SIMPLEX (${opp.outcomeCount})`
+                              : 'BINARY'}
+                          </span>
+                        </div>
+
+                        <span
+                          className={`mono text-[10px] font-semibold px-2 py-0.5 rounded-full border ${shadowVerdictBadgeClass(
+                            opp.verdict
+                          )}`}
+                        >
+                          {opp.verdict}
+                        </span>
+                      </div>
+
+                      <p className="text-xs font-medium text-gray-100 leading-snug break-words">
+                        {opp.question}
+                      </p>
+
+                      <div className="grid grid-cols-2 gap-2 mono text-[10px] tabular-nums pt-1 border-t border-white/10">
+                        <div>
+                          <span className="text-gray-400 block">Gross -&gt; Net (bps)</span>
+                          <span className="text-gray-100 font-semibold">
+                            {formatSignedBps(opp.grossMidEdgeBps)} -&gt;{' '}
+                            <span
+                              className={
+                                opp.netEdgeBpsAfterLegHaircut > 0
+                                  ? 'text-emerald-300'
+                                  : 'text-amber-200'
+                              }
+                            >
+                              {formatSignedBps(opp.netEdgeBpsAfterLegHaircut)}
+                            </span>
+                          </span>
+                        </div>
+                        <div>
+                          <span className="text-gray-400 block">Taker Fees</span>
+                          <span className="text-gray-100 font-semibold">
+                            {formatExactUsd(opp.takerFeesUsd)} ({opp.takerFeeBps.toFixed(0)} bps)
+                          </span>
+                        </div>
+                        <div>
+                          <span className="text-gray-400 block">Leg-2 Haircut</span>
+                          <span className="text-purple-200 font-semibold">
+                            -{opp.leg2DelayBps.toFixed(0)} bps
+                          </span>
+                        </div>
+                        <div>
+                          <span className="text-gray-400 block">Naked-Leg Loss</span>
+                          <span className="text-rose-200 font-semibold">
+                            {formatExactUsd(opp.nakedLegWorstCaseLossUsd)}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-1.5 pt-1 border-t border-white/5">
+                        <span
+                          className={`mono text-[10px] px-2 py-0.5 rounded-full border ${shadowWordingBadgeClass(
+                            opp.wordingRisk
+                          )}`}
+                        >
+                          Wording: {opp.wordingRisk}
+                        </span>
+                        <span className="mono text-[9px] text-gray-400 tabular-nums">
+                          Depth {formatExactUsd(opp.minLegDepthUsd)} · D_KL{' '}
+                          {opp.bregmanKlDivergence.toFixed(4)}
+                        </span>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+
+              {/* Persistent Ed25519 Pre-Commit Seal Badge */}
+              <div
+                data-testid="shadow-seal-badge"
+                className="rounded-xl p-3.5 border space-y-2 min-w-0"
+                style={{
+                  background: 'rgba(5, 5, 8, 0.72)',
+                  borderColor: 'rgba(168, 85, 247, 0.3)',
+                }}
+              >
+                <div className="flex flex-wrap items-center gap-1.5 mono text-[10px] tabular-nums">
+                  <span className="px-2.5 py-0.5 rounded-full border border-emerald-400/40 bg-emerald-500/15 text-emerald-200 inline-flex items-center gap-1">
+                    <KeyRound className="w-3 h-3 shrink-0" aria-hidden="true" />
+                    <span>
+                      Ed25519 ({shadowReport.seal.keyMode}){' '}
+                      {shadowReport.seal.receiptId.slice(0, 12)}
+                    </span>
+                  </span>
+                  <span className="px-2.5 py-0.5 rounded-full border border-sky-400/40 bg-sky-500/15 text-sky-200">
+                    Hash {shadowReport.seal.payloadHash.slice(0, 12)}
+                  </span>
+                  <span className="px-2.5 py-0.5 rounded-full border border-amber-400/35 bg-amber-500/10 text-amber-200">
+                    DRY RUN // $0 RISKED // 0 ORDERS
+                  </span>
+                  <span className="px-2.5 py-0.5 rounded-full border border-white/15 bg-white/5 text-gray-300 break-all">
+                    {shadowReport.seal.sealedAt}
+                  </span>
+                </div>
+                <p className="mono text-[10px] text-gray-400 leading-relaxed break-words">
+                  provesByteCommitmentOnly: true · paperTradingOnly: true ·{' '}
+                  {shadowReport.methodologyNotes.basisRiskCitation}
+                </p>
+              </div>
+            </>
+          )}
+        </div>
+      ) : (
+        <div
+          id="darwin-tabpanel-overview"
+          role="tabpanel"
+          aria-labelledby="darwin-tab-overview"
+          className="space-y-5"
+        >
 
       {/* Interactive Capital Allocator Bar */}
       <div
@@ -1973,15 +2896,25 @@ export function DarwinImmunePanel() {
             </div>
           </div>
 
-          <a
-            href={DARWIN_FRONTIER_V2_URL}
-            target="_blank"
-            rel="noreferrer"
-            className={`mono text-[11px] font-semibold px-3 py-1.5 rounded-lg border border-sky-400/45 bg-sky-500/15 text-sky-100 hover:bg-sky-500/25 transition-colors motion-reduce:transition-none inline-flex items-center gap-1.5 self-start md:self-auto ${FOCUS_RING_CLASS}`}
-          >
-            <span>Open Frontier v2 Lab</span>
-            <ExternalLink className="w-3 h-3" aria-hidden="true" />
-          </a>
+          <div className="flex flex-wrap items-center gap-2 self-start md:self-auto">
+            <button
+              type="button"
+              onClick={() => setActiveTab('shadow-ledger')}
+              className={`mono text-[11px] font-semibold px-3 py-1.5 rounded-lg border border-purple-400/45 bg-purple-500/15 text-purple-100 hover:bg-purple-500/25 transition-colors motion-reduce:transition-none inline-flex items-center gap-1.5 ${FOCUS_RING_CLASS}`}
+            >
+              <Radar className="w-3 h-3 text-purple-300" aria-hidden="true" />
+              <span>Open Shadow L2 Ledger</span>
+            </button>
+            <a
+              href={DARWIN_FRONTIER_V2_URL}
+              target="_blank"
+              rel="noreferrer"
+              className={`mono text-[11px] font-semibold px-3 py-1.5 rounded-lg border border-sky-400/45 bg-sky-500/15 text-sky-100 hover:bg-sky-500/25 transition-colors motion-reduce:transition-none inline-flex items-center gap-1.5 ${FOCUS_RING_CLASS}`}
+            >
+              <span>Open Frontier v2 Lab</span>
+              <ExternalLink className="w-3 h-3" aria-hidden="true" />
+            </a>
+          </div>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
@@ -2649,6 +3582,8 @@ export function DarwinImmunePanel() {
           </div>
         )}
       </div>
+        </div>
+      )}
     </section>
   );
 }

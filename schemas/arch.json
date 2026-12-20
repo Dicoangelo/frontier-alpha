@@ -1,16 +1,16 @@
 {
-  "generatedAt": "2026-12-20T04:06:28.250Z",
-  "headSha": "4e46660fa4c8987fb8819ef589348a3e45a624ff",
+  "generatedAt": "2026-12-20T05:00:35.172Z",
+  "headSha": "27f4ef52d7f03d9986ea2c6711bd579184e533d7",
   "version": "2.0.0",
   "server": {
-    "tsFiles": 157,
-    "tsNonTestFiles": 149,
+    "tsFiles": 158,
+    "tsNonTestFiles": 150,
     "inSourceTestFiles": 8,
     "routeModules": 34,
-    "endpoints": 136,
+    "endpoints": 138,
     "migrations": 18,
     "vercelApiFiles": 4,
-    "testFiles": 73
+    "testFiles": 75
   },
   "client": {
     "pages": 25,
@@ -80,7 +80,7 @@
     },
     {
       "module": "darwin.ts",
-      "endpoints": 12
+      "endpoints": 14
     },
     {
       "module": "digest.ts",

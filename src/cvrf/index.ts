@@ -240,6 +240,42 @@ export type {
   TomographyReport,
   TomographyRequest,
 } from './SilentCollapseTomography.js';
+export {
+  DEFAULT_CHI2_THRESHOLD,
+  DEFAULT_PFR_QUARANTINE_THRESHOLD,
+  DEFAULT_PSD_W2_QUARANTINE_THRESHOLD,
+  DEFAULT_Z_THRESHOLD,
+  MAX_RN_CANDIDATES,
+  MAX_RN_HYPOTHESES,
+  MAX_RN_SENSOR_ROWS,
+  MAX_RN_SENSORS,
+  MAX_RN_STATE_DIM,
+  RN_KERNEL_ENGINE,
+  RN_KERNEL_SCENARIO_DEFINITIONS,
+  RN_KERNEL_SCHEMA_VERSION,
+  RnKernelValidationError,
+  getRnKernelDemoSnapshot,
+  resolveRnKernelScenarioId,
+  runRnKernelAudit,
+} from './RangeNullspaceKernel.js';
+export type {
+  RnAnomalyAnchorReport,
+  RnCandidateSensorInput,
+  RnHideabilityClass,
+  RnHideabilityEntry,
+  RnHypothesisInput,
+  RnKernelActionVerdict,
+  RnKernelAuditRequest,
+  RnKernelDemoSnapshot,
+  RnKernelDemoSnapshotPayload,
+  RnKernelReport,
+  RnKernelReportPayload,
+  RnKernelScenarioId,
+  RnKernelScenarioOverview,
+  RnOrthogonalSensorRank,
+  RnSensorInput,
+  RnSensorRankSummary,
+} from './RangeNullspaceKernel.js';
 
 // Persistent Manager (Supabase-backed for serverless)
 export {

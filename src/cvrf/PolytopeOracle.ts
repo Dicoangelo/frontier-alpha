@@ -760,7 +760,8 @@ export function issuePreCommitSeal(
     | 'shadow_ledger_snapshot'
     | 'spectral_radar_snapshot'
     | 'ontario_rails_snapshot'
-    | 'ontario_ticket_validation',
+    | 'ontario_ticket_validation'
+    | 'rn_kernel_report',
   subject: unknown
 ): PreCommitSealReceipt {
   const receipt = forensicSeal.sealRecord(subjectType, subject);

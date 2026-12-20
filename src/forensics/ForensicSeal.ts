@@ -37,7 +37,9 @@ export type SealSubjectType =
   | 'premortem_verdict'
   | 'tomography_verdict'
   | 'shadow_ledger_snapshot'
-  | 'spectral_radar_snapshot';
+  | 'spectral_radar_snapshot'
+  | 'ontario_rails_snapshot'
+  | 'ontario_ticket_validation';
 
 export interface SealedReceipt {
   sealId: string;
@@ -117,6 +119,11 @@ export class ForensicSeal {
       signature,
       keyMode: this.keyMode,
     };
+  }
+
+  /** Alias for issue(), sealing an arbitrary canonical JSON record. */
+  sealRecord(subjectType: SealSubjectType, subject: unknown): SealedReceipt {
+    return this.issue(subjectType, subject);
   }
 
   /**

@@ -474,6 +474,15 @@ describe('Darwin Routes (/api/v1/darwin/falsify + /api/v1/darwin/regime)', () =>
     expect(getBody.data.venues.polymarket.live).toBe(true);
     expect(getBody.data.venues.kalshi.live).toBe(true);
     expect(getBody.data.opportunities).toHaveLength(2);
+    // Shadow Ledger v2 deep-research telemetry
+    expect(getBody.data.engine).toBe('frontier-alpha-polytope-shadow-l2-v2');
+    expect(getBody.data.statisticalPower.nEffAtIr015).toBe(275);
+    expect(getBody.data.compliancePerimeter.ontarioPolymarketIntlStatus).toBe(
+      'PROHIBITED_CLOSE_ONLY_OSC_TO_2027_07_17'
+    );
+    expect(getBody.data.opportunities[0].ruleAudit.ruleTextSha256).toMatch(/^[a-f0-9]{64}$/);
+    expect(typeof getBody.data.opportunities[0].breakEvenLeg2FillProb).toBe('number');
+    expect(getBody.data.seal.pqcReservedAlg).toBe('ML-DSA-65');
 
     // Verify receipt through /api/v1/seal/verify endpoint
     const { seal: getSeal, ...getSubject } = getBody.data;
@@ -561,6 +570,150 @@ describe('Darwin Routes (/api/v1/darwin/falsify + /api/v1/darwin/regime)', () =>
       payload: { marketOverrides: 'not-an-array' },
     });
     expect(badResp.statusCode).toBe(400);
+
+    await app.close();
+  });
+
+  it('GET /api/v1/darwin/ontario-rails and POST /api/v1/darwin/ontario-rails/validate enforce CSA/CIRO 91-307 with Ed25519 Dual-Lock seals', async () => {
+    const app = Fastify({ logger: false });
+    await app.register(sealRoutes);
+    await app.register(darwinRoutes, {
+      server: {
+        dataProvider: {
+          async getHistoricalPrices(symbol: string) {
+            return makeSyntheticPrices(symbol, 10, 0.001, 0.01, 77);
+          },
+        },
+      },
+    });
+    await app.ready();
+
+    // 1. GET full compliant Ontario Rails snapshot
+    const getResp = await app.inject({
+      method: 'GET',
+      url: '/api/v1/darwin/ontario-rails?capital=50000',
+      headers: { origin: 'https://frontier-alpha.metaventionsai.com' },
+    });
+    expect(getResp.statusCode).toBe(200);
+    expect(getResp.headers['access-control-allow-origin']).toBe(
+      'https://frontier-alpha.metaventionsai.com'
+    );
+    const getBody = getResp.json();
+    expect(getBody.success).toBe(true);
+    expect(getBody.meta.pqcReservedAlg).toBe('ML-DSA-65');
+    expect(getBody.data.dryRun).toBe(true);
+    expect(getBody.data.paperOnly).toBe(true);
+    expect(getBody.data.ordersPlaced).toBe(0);
+    expect(getBody.data.capitalRiskedUsd).toBe(0);
+    expect(getBody.data.wealthsimplePredictTickets).toHaveLength(3);
+    expect(getBody.data.ibkrForecastExTickets).toHaveLength(2);
+    expect(getBody.data.ibkrBarbellTickets).toHaveLength(6);
+    expect(getBody.data.blockedExamples).toHaveLength(4);
+    expect(getBody.data.dualLock.dualLockPassed).toBe(true);
+
+    // Verify GET snapshot Ed25519 receipt via /api/v1/seal/verify
+    const { seal: snapSeal, ...snapSubject } = getBody.data;
+    const snapVerify = await app.inject({
+      method: 'POST',
+      url: '/api/v1/seal/verify',
+      payload: { receipt: snapSeal, subject: snapSubject },
+    });
+    expect(snapVerify.statusCode).toBe(200);
+    expect(snapVerify.json().data.valid).toBe(true);
+    expect(snapVerify.json().data.signedByThisServer).toBe(true);
+
+    // 2. POST validate: approves IBKR Canada ForecastEx CPI contract
+    const okResp = await app.inject({
+      method: 'POST',
+      url: '/api/v1/darwin/ontario-rails/validate',
+      payload: {
+        venue: 'ibkr_canada_forecastex',
+        category: 'economic',
+        symbolOrEvent: 'US Core CPI YoY > 2.8%',
+        side: 'YES',
+        notionalUsd: 500,
+        maxNotionalUsd: 5000,
+        ruleText:
+          'Resolves YES if official Bureau of Labor Statistics (BLS) Core CPI YoY exceeds 2.8% at 2027-01-15T13:30:00Z; void if cancelled.',
+      },
+    });
+    expect(okResp.statusCode).toBe(200);
+    const okBody = okResp.json();
+    expect(okBody.data.verdict).toBe('APPROVED_PAPER_TICKET');
+    expect(okBody.data.allowed).toBe(true);
+    expect(okBody.data.dryRun).toBe(true);
+    expect(okBody.data.ordersPlaced).toBe(0);
+    expect(okBody.data.ibkrOrderPayload.exchange).toBe('FORECASTX');
+    const { seal: okSeal, ...okSubject } = okBody.data;
+    const okVerify = await app.inject({
+      method: 'POST',
+      url: '/api/v1/seal/verify',
+      payload: { receipt: okSeal, subject: okSubject },
+    });
+    expect(okVerify.statusCode).toBe(200);
+    expect(okVerify.json().data.valid).toBe(true);
+
+    // 3. POST validate: hard blocks NFL sports contract under CSA/CIRO 91-307
+    const nflResp = await app.inject({
+      method: 'POST',
+      url: '/api/v1/darwin/ontario-rails/validate',
+      payload: {
+        venue: 'wealthsimple_predict',
+        category: 'sports',
+        symbolOrEvent: 'NFL Super Bowl Winner',
+        side: 'YES',
+        notionalUsd: 250,
+        maxNotionalUsd: 2500,
+      },
+    });
+    expect(nflResp.statusCode).toBe(200);
+    const nflBody = nflResp.json();
+    expect(nflBody.data.verdict).toBe('BLOCKED_BY_CSA_CIRO_91_307');
+    expect(nflBody.data.allowed).toBe(false);
+    expect(nflBody.data.wealthsimpleTicket).toBeNull();
+    expect(nflBody.data.ordersPlaced).toBe(0);
+    const { seal: nflSeal, ...nflSubject } = nflBody.data;
+    expect(forensicSeal.verify(nflSeal, nflSubject).valid).toBe(true);
+
+    // 4. POST validate: blocks offshore Polymarket Intl attempt
+    const pmResp = await app.inject({
+      method: 'POST',
+      url: '/api/v1/darwin/ontario-rails/validate',
+      payload: {
+        venue: 'polymarket_intl',
+        category: 'economic',
+        symbolOrEvent: 'FOMC Cut 25 bps',
+        side: 'YES',
+        notionalUsd: 500,
+        maxNotionalUsd: 5000,
+      },
+    });
+    expect(pmResp.statusCode).toBe(200);
+    expect(pmResp.json().data.verdict).toBe('BLOCKED_BY_CSA_CIRO_91_307');
+
+    // 5. POST validate: blocks notional breach via Lock A MissionFileGate
+    const capResp = await app.inject({
+      method: 'POST',
+      url: '/api/v1/darwin/ontario-rails/validate',
+      payload: {
+        venue: 'ibkr_canada_equities',
+        category: 'equity',
+        symbolOrEvent: 'VRT',
+        side: 'BUY',
+        notionalUsd: 20_000,
+        maxNotionalUsd: 5_000,
+      },
+    });
+    expect(capResp.statusCode).toBe(200);
+    expect(capResp.json().data.verdict).toBe('BLOCKED_BY_MISSION_GATE');
+
+    // 6. POST validate: returns 400 when required fields missing
+    const badReq = await app.inject({
+      method: 'POST',
+      url: '/api/v1/darwin/ontario-rails/validate',
+      payload: { venue: 'wealthsimple_predict' },
+    });
+    expect(badReq.statusCode).toBe(400);
 
     await app.close();
   });

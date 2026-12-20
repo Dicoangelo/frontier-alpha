@@ -58,7 +58,7 @@ export function CVRF() {
           <UpgradeGate
             requiredPlan="pro"
             title="Episodic Belief Learning"
-            description="The CVRF dashboard exposes live belief updates, confidence decay, and per-episode factor signal — included in the Pro Plan. Upgrade to watch the system learn."
+            description="The CVRF dashboard exposes live belief updates, confidence decay, and per-episode factor signal, included in the Pro Plan. Upgrade to watch the system learn."
           >
             {/* Page-level boundary: if the dashboard root somehow throws,
                 show the localized rail instead of the full-screen

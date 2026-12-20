@@ -44,7 +44,7 @@ export function Optimize() {
     <UpgradeGate
       requiredPlan="pro"
       title="Portfolio Optimizer"
-      description="Monte Carlo optimization across 10,000+ paths — max Sharpe, min variance, risk parity, and target volatility — is part of the Pro Plan. Upgrade to run solver-grade weight allocation on your portfolio."
+      description="Monte Carlo optimization across 10,000+ paths (max Sharpe, min variance, risk parity, and target volatility) is part of the Pro Plan. Upgrade to run solver-grade weight allocation on your portfolio."
     >
       <OptimizeContent />
     </UpgradeGate>

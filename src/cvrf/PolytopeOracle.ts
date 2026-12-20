@@ -37,6 +37,7 @@ export interface PreCommitSealReceipt extends SealedReceipt {
   receiptId: string;
   payloadHash: string;
   sealedAt: string;
+  pqcReservedAlg: 'ML-DSA-65';
 }
 
 export interface VenueFetchStatus {
@@ -757,15 +758,18 @@ export function issuePreCommitSeal(
     | 'premortem_verdict'
     | 'tomography_verdict'
     | 'shadow_ledger_snapshot'
-    | 'spectral_radar_snapshot',
+    | 'spectral_radar_snapshot'
+    | 'ontario_rails_snapshot'
+    | 'ontario_ticket_validation',
   subject: unknown
 ): PreCommitSealReceipt {
-  const receipt = forensicSeal.issue(subjectType, subject);
+  const receipt = forensicSeal.sealRecord(subjectType, subject);
   return {
     ...receipt,
     receiptId: receipt.sealId,
     payloadHash: receipt.subjectHash,
     sealedAt: receipt.issuedAt,
+    pqcReservedAlg: 'ML-DSA-65',
   };
 }
 

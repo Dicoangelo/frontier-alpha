@@ -165,11 +165,11 @@ All modules below are pure TypeScript with zero native ML dependencies and emit 
 | `src/trading/` | Paper and Alpaca broker adapters | `BrokerAdapter.ts`, `SimulatedBroker.ts`, `AlpacaAdapter.ts` |
 | `src/types/` | Shared types | `index.ts` |
 
-**Server TypeScript file count:** `156` total (`148` non-test + `8` in-source `.test.ts`).
+**Server TypeScript file count:** `157` total (`149` non-test + `8` in-source `.test.ts`).
 
-### Fastify Route Modules (`34` modules, `134` static registrations)
+### Fastify Route Modules (`34` modules, `136` static registrations)
 
-Synced verbatim with `schemas/arch.json`. Note: `darwin.ts` uses a 2-path loop for `/api/v1/darwin/tomography` and `/api/v1/boundary/tomography` (GET and POST), so `arch-scanner.mjs` counts `10` static registrations in `darwin.ts` (`134` total) while live HTTP dispatch serves `12` routes in `darwin.ts` (`136` total).
+Synced verbatim with `schemas/arch.json`. Note: `darwin.ts` uses a 2-path loop for `/api/v1/darwin/tomography` and `/api/v1/boundary/tomography` (GET and POST), so `arch-scanner.mjs` counts `12` static registrations in `darwin.ts` (`136` total) while live HTTP dispatch serves `14` routes in `darwin.ts` (`138` total).
 
 | Module | Static Endpoints | Purpose |
 |---|---|---|
@@ -274,9 +274,9 @@ Synced verbatim with `schemas/arch.json`. Note: `darwin.ts` uses a 2-path loop f
 | Metric | Value | Check |
 |---|---|---|
 | `package.json` version | `2.0.0` | `node -p "require('./package.json').version"` |
-| Server `.ts` files | `156` (`148` non-test + `8` in-source tests) | `schemas/arch.json` |
+| Server `.ts` files | `157` (`149` non-test + `8` in-source tests) | `schemas/arch.json` |
 | Fastify route modules | `34` | `schemas/arch.json` |
-| Endpoint registrations | `134` static (`136` live HTTP routes) | `schemas/arch.json` + `src/routes/darwin.ts` |
+| Endpoint registrations | `136` static (`138` live HTTP routes) | `schemas/arch.json` + `src/routes/darwin.ts` |
 | Vercel `api/` `.ts` files | `4` | `schemas/arch.json` |
 | Supabase migrations | `18` | `schemas/arch.json` |
 | Integration probes | `15` | `schemas/arch.json` |

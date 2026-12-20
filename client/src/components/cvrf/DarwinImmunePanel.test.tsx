@@ -5,6 +5,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
   DarwinImmunePanel,
   type DarwinRegimePayload,
+  type OntarioRailsSnapshotReport,
+  type OntarioValidatedTicketReport,
   type ShadowLedgerReport,
   type SpectralRadarApiReport,
 } from './DarwinImmunePanel';
@@ -89,7 +91,8 @@ function makeRegimePayload(capitalUsd: number): DarwinRegimePayload {
 function makeShadowLedgerPayload(clipUsd: number): ShadowLedgerReport {
   const scale = clipUsd / 500;
   return {
-    engine: 'frontier-alpha-polytope-shadow-l2-v1',
+    engine: 'frontier-alpha-polytope-shadow-l2-v2',
+    schemaVersion: '2.0',
     dryRun: true,
     ordersPlaced: 0,
     capitalRiskedUsd: 0,
@@ -98,6 +101,25 @@ function makeShadowLedgerPayload(clipUsd: number): ShadowLedgerReport {
     source: 'live_clob_l2',
     asOfUtc: '2026-12-20T02:30:00.000Z',
     clipUsd,
+    crossVenueSkewMs: 318,
+    staleSkewFlag: true,
+    statisticalPower: {
+      alpha: 0.05,
+      power: 0.8,
+      zSum: 2.4865,
+      nEffAtIr015: 275,
+      nEffAtIr020: 155,
+      nEffAtIr025: 99,
+      nEffAtIr030: 69,
+    },
+    compliancePerimeter: {
+      ontarioPolymarketIntlStatus: 'PROHIBITED_CLOSE_ONLY_OSC_TO_2027_07_17',
+      directKalshiCanadaStatus: 'RESTRICTED_DEALER_RAILS_ONLY',
+      kalshiDevAgreementNotice:
+        'API v1.1 limits raw market data reuse; derived read-only analytics only',
+      heartbeatWarning:
+        'Never invoke Polymarket order heartbeat on prod keys (no disable endpoint)',
+    },
     venues: {
       polymarket: {
         live: true,
@@ -105,7 +127,7 @@ function makeShadowLedgerPayload(clipUsd: number): ShadowLedgerReport {
         booksFetched: 12,
         simplexEventsScanned: 2,
         latencyMs: 312,
-        feeModel: 'quadratic_category_rate',
+        feeModel: 'on_chain_conservative_buy_vs_doc_quadratic',
       },
       kalshi: {
         live: true,
@@ -130,6 +152,12 @@ function makeShadowLedgerPayload(clipUsd: number): ShadowLedgerReport {
       highWordingRiskCount: 1,
       coherentCount: 1,
       totalDepthScannedUsd: Math.round(14500 * scale),
+      totalDocFormulaFeesUsd: Number((22.55 * scale).toFixed(2)),
+      totalOnChainFeePenaltyUsd: Number((2.45 * scale).toFixed(2)),
+      onChainFeePenaltyUsd: Number((2.45 * scale).toFixed(2)),
+      negRiskPlaceholdersSkipped: 1,
+      staleSkewCount: 1,
+      maxCrossVenueSkewMs: 318,
     },
     opportunities: [
       {
@@ -149,15 +177,41 @@ function makeShadowLedgerPayload(clipUsd: number): ShadowLedgerReport {
         executableVwapSum: 0.982,
         executableGrossEdgeBps: 180,
         takerFeesUsd: Number((2.45 * scale).toFixed(2)),
+        docFormulaFeesUsd: Number((1.35 * scale).toFixed(2)),
+        onChainConservativeBuyFeesUsd: Number((2.45 * scale).toFixed(2)),
+        onChainFeePenaltyUsd: Number((1.1 * scale).toFixed(2)),
         takerFeeBps: 49,
         netEdgeBpsAfterFees: 131,
         leg2DelayBps: 13,
         netEdgeBpsAfterLegHaircut: 118,
+        executableNetEdgeBps: 118,
         expectedNetPnlUsd: Number((5.9 * scale).toFixed(2)),
         nakedLegWorstCaseLossUsd: Number((18.2 * scale).toFixed(2)),
         estimatedFillProb: 0.92,
         kellyScaleFactor: 0.2398,
-        modifiedKellyFraction: 0.042,
+        exactBinaryKellyFraction: 0.0312,
+        breakEvenLeg2FillProb: 0.755,
+        operationalCapPct: 5,
+        modifiedKellyFraction: 0.0312,
+        endDateUtc: '2027-01-27T19:00:00Z',
+        expectedHoldDays: 38,
+        cyclesPerMonth: 0.79,
+        modeledMonthlyReturnPct: 0.56,
+        negRiskPlaceholderSkipped: false,
+        negRiskPlaceholderSkippedCount: 0,
+        negRiskNoToYesEdgeBps: null,
+        negRiskProtocolNote: null,
+        ruleAudit: {
+          ruleTextSha256: 'abc1234567890def',
+          sourceAgency: 'Federal Reserve FOMC',
+          cutoffTimestampUtc: '2027-01-27T19:00:00Z',
+          triggerPredicate: 'holds target rate steady',
+          voidSplitClause: 'void if meeting cancelled',
+          outcomeSetHash: '99887766554433221100ffeeddccbbaa',
+          missingFields: [],
+        },
+        crossVenueSkewMs: 318,
+        staleSkewFlag: true,
         wordingRisk: 'LOW',
         wordingTriggers: [],
         crossVenueBufferRequiredBps: 0,
@@ -186,15 +240,41 @@ function makeShadowLedgerPayload(clipUsd: number): ShadowLedgerReport {
         executableVwapSum: 0.992,
         executableGrossEdgeBps: 80,
         takerFeesUsd: Number((8.75 * scale).toFixed(2)),
+        docFormulaFeesUsd: Number((8.75 * scale).toFixed(2)),
+        onChainConservativeBuyFeesUsd: Number((8.75 * scale).toFixed(2)),
+        onChainFeePenaltyUsd: 0,
         takerFeeBps: 175,
         netEdgeBpsAfterFees: -95,
         leg2DelayBps: 22,
         netEdgeBpsAfterLegHaircut: -117,
+        executableNetEdgeBps: -117,
         expectedNetPnlUsd: Number((-5.85 * scale).toFixed(2)),
         nakedLegWorstCaseLossUsd: Number((26.4 * scale).toFixed(2)),
         estimatedFillProb: 0.85,
         kellyScaleFactor: 0.2305,
+        exactBinaryKellyFraction: 0,
+        breakEvenLeg2FillProb: 0.892,
+        operationalCapPct: 5,
         modifiedKellyFraction: 0,
+        endDateUtc: '2027-01-13T13:30:00Z',
+        expectedHoldDays: 24,
+        cyclesPerMonth: 1.25,
+        modeledMonthlyReturnPct: -0.88,
+        negRiskPlaceholderSkipped: false,
+        negRiskPlaceholderSkippedCount: 0,
+        negRiskNoToYesEdgeBps: null,
+        negRiskProtocolNote: null,
+        ruleAudit: {
+          ruleTextSha256: 'def9876543210abc',
+          sourceAgency: 'BLS',
+          cutoffTimestampUtc: '2027-01-13T13:30:00Z',
+          triggerPredicate: 'CPI YoY prints below 2.7%',
+          voidSplitClause: null,
+          outcomeSetHash: '11223344556677889900aabbccddeeff',
+          missingFields: ['voidSplitClause'],
+        },
+        crossVenueSkewMs: 120,
+        staleSkewFlag: false,
         wordingRisk: 'MEDIUM',
         wordingTriggers: ['official'],
         crossVenueBufferRequiredBps: 1500,
@@ -223,15 +303,41 @@ function makeShadowLedgerPayload(clipUsd: number): ShadowLedgerReport {
         executableVwapSum: 0.998,
         executableGrossEdgeBps: 20,
         takerFeesUsd: Number((6.1 * scale).toFixed(2)),
+        docFormulaFeesUsd: Number((4.75 * scale).toFixed(2)),
+        onChainConservativeBuyFeesUsd: Number((6.1 * scale).toFixed(2)),
+        onChainFeePenaltyUsd: Number((1.35 * scale).toFixed(2)),
         takerFeeBps: 122,
         netEdgeBpsAfterFees: -102,
         leg2DelayBps: 45,
         netEdgeBpsAfterLegHaircut: -147,
+        executableNetEdgeBps: -147,
         expectedNetPnlUsd: Number((-7.35 * scale).toFixed(2)),
         nakedLegWorstCaseLossUsd: Number((85.0 * scale).toFixed(2)),
         estimatedFillProb: 0.42,
         kellyScaleFactor: 0.162,
+        exactBinaryKellyFraction: 0,
+        breakEvenLeg2FillProb: 0.945,
+        operationalCapPct: 2,
         modifiedKellyFraction: 0,
+        endDateUtc: '2027-06-30T23:59:00Z',
+        expectedHoldDays: 192,
+        cyclesPerMonth: 0.16,
+        modeledMonthlyReturnPct: -0.14,
+        negRiskPlaceholderSkipped: true,
+        negRiskPlaceholderSkippedCount: 1,
+        negRiskNoToYesEdgeBps: 42,
+        negRiskProtocolNote: 'NO -> YES + collateral atomic via NegRiskAdapter; YES -> NO unsupported.',
+        ruleAudit: {
+          ruleTextSha256: '1112223334445556',
+          sourceAgency: 'White House',
+          cutoffTimestampUtc: '2027-06-30T23:59:00Z',
+          triggerPredicate: 'confirmed nominee',
+          voidSplitClause: '50/50 split on cancellation',
+          outcomeSetHash: 'aabbccddeeff00112233445566778899',
+          missingFields: [],
+        },
+        crossVenueSkewMs: 85,
+        staleSkewFlag: false,
         wordingRisk: 'MEDIUM',
         wordingTriggers: ['confirmed'],
         crossVenueBufferRequiredBps: 1500,
@@ -260,15 +366,32 @@ function makeShadowLedgerPayload(clipUsd: number): ShadowLedgerReport {
         executableVwapSum: 0.986,
         executableGrossEdgeBps: 140,
         takerFeesUsd: Number((3.2 * scale).toFixed(2)),
+        docFormulaFeesUsd: Number((3.2 * scale).toFixed(2)),
+        onChainConservativeBuyFeesUsd: Number((3.2 * scale).toFixed(2)),
+        onChainFeePenaltyUsd: 0,
         takerFeeBps: 64,
         netEdgeBpsAfterFees: 76,
         leg2DelayBps: 18,
         netEdgeBpsAfterLegHaircut: 58,
+        executableNetEdgeBps: 58,
         expectedNetPnlUsd: Number((2.9 * scale).toFixed(2)),
         nakedLegWorstCaseLossUsd: Number((40.0 * scale).toFixed(2)),
         estimatedFillProb: 0.88,
         kellyScaleFactor: 0.2345,
+        exactBinaryKellyFraction: 0,
+        breakEvenLeg2FillProb: 0.933,
+        operationalCapPct: 5,
         modifiedKellyFraction: 0,
+        endDateUtc: '2027-01-15T23:59:00Z',
+        expectedHoldDays: 26,
+        cyclesPerMonth: 1.15,
+        modeledMonthlyReturnPct: 0.4,
+        negRiskPlaceholderSkipped: false,
+        negRiskPlaceholderSkippedCount: 0,
+        negRiskNoToYesEdgeBps: null,
+        negRiskProtocolNote: null,
+        crossVenueSkewMs: 40,
+        staleSkewFlag: false,
         wordingRisk: 'HIGH_BASIS_RISK',
         wordingTriggers: ['announced', 'before', 'ET'],
         crossVenueBufferRequiredBps: 1500,
@@ -297,15 +420,32 @@ function makeShadowLedgerPayload(clipUsd: number): ShadowLedgerReport {
         executableVwapSum: 1.012,
         executableGrossEdgeBps: -120,
         takerFeesUsd: Number((4.5 * scale).toFixed(2)),
+        docFormulaFeesUsd: Number((4.5 * scale).toFixed(2)),
+        onChainConservativeBuyFeesUsd: Number((4.5 * scale).toFixed(2)),
+        onChainFeePenaltyUsd: 0,
         takerFeeBps: 90,
         netEdgeBpsAfterFees: -210,
         leg2DelayBps: 16,
         netEdgeBpsAfterLegHaircut: -226,
+        executableNetEdgeBps: -226,
         expectedNetPnlUsd: Number((-11.3 * scale).toFixed(2)),
         nakedLegWorstCaseLossUsd: Number((12.0 * scale).toFixed(2)),
         estimatedFillProb: 0.95,
         kellyScaleFactor: 0.2436,
+        exactBinaryKellyFraction: 0,
+        breakEvenLeg2FillProb: 1,
+        operationalCapPct: 5,
         modifiedKellyFraction: 0,
+        endDateUtc: '2026-12-26T21:00:00Z',
+        expectedHoldDays: 6,
+        cyclesPerMonth: 5,
+        modeledMonthlyReturnPct: -6.78,
+        negRiskPlaceholderSkipped: false,
+        negRiskPlaceholderSkippedCount: 0,
+        negRiskNoToYesEdgeBps: null,
+        negRiskProtocolNote: null,
+        crossVenueSkewMs: 30,
+        staleSkewFlag: false,
         wordingRisk: 'LOW',
         wordingTriggers: [],
         crossVenueBufferRequiredBps: 0,
@@ -321,6 +461,11 @@ function makeShadowLedgerPayload(clipUsd: number): ShadowLedgerReport {
     methodologyNotes: {
       polymarketSortRule: 'Explicitly sort bids DESC and asks ASC.',
       polymarketFeeRule: 'base_fee=1000 is boolean enabled flag, quadratic rate*p*(1-p).',
+      polymarketOnChainBuyFeeRule:
+        'Conservative CalculatorHelper.sol BUY fee C*r*min(p,1-p) per py-clob-client#326.',
+      negRiskAsymmetryNote: 'NO -> YES + collateral atomic; YES -> NO unsupported.',
+      binaryLotteryKellyNote: 'Exact binary lottery Kelly q_BE = L / (g + L).',
+      ruleBasisParserCitation: 'arXiv:2601.01706 5-field automated rule-basis audit.',
       kalshiDualityRule: 'yes_asks derived from no_dollars bids at (1-p).',
       kalshiFeeRule: 'ceil_centicent(M*0.07*C*P*(1-P))',
       basisRiskCitation: 'arXiv:2508.03474 cross-venue wording requires >=1500 bps buffer.',
@@ -338,6 +483,340 @@ function makeShadowLedgerPayload(clipUsd: number): ShadowLedgerReport {
       publicKey: 'pubKeyShadow==',
       signature: 'sigShadow==',
       keyMode: 'persistent',
+      pqcReservedAlg: 'ML-DSA-65',
+    },
+  };
+}
+
+function makeOntarioTicket(
+  overrides: Partial<OntarioValidatedTicketReport>
+): OntarioValidatedTicketReport {
+  return {
+    ticketId: 'tkt-demo-1',
+    venue: 'ibkr_canada_forecastex',
+    category: 'economic',
+    symbolOrEvent: 'US CPI YoY below 2.7%',
+    side: 'YES',
+    notionalUsd: 250,
+    maxNotionalUsd: 10000,
+    limitPrice: 0.44,
+    priceSource: 'reference_fallback',
+    dryRun: true,
+    paperOnly: true,
+    ordersPlaced: 0,
+    capitalRiskedUsd: 0,
+    verdict: 'APPROVED_PAPER_TICKET',
+    allowed: true,
+    executionMode: 'IBKR_CP_PAPER_ORDER_PAYLOAD',
+    rationale: 'Approved dry-run paper ticket under CSA/CIRO 91-307 economic rail.',
+    compliance: {
+      allowed: true,
+      verdict: 'COMPLIANT_ONTARIO_RAIL',
+      jurisdiction: 'CA-ON',
+      normalizedVenue: 'ibkr_canada_forecastex',
+      normalizedCategory: 'economic',
+      matchedProhibitedKeywords: [],
+      ruleCitations: ['CSA/CIRO Staff Notice 91-307'],
+      violations: [],
+      wordingRisk: 'LOW',
+      wordingTriggers: [],
+      crowdingR0: 0,
+    },
+    ruleAudit: {
+      ruleTextSha256: 'hash11223344',
+      sourceAgency: 'BLS',
+      cutoffTimestampUtc: '2027-01-13T13:30:00Z',
+      triggerPredicate: 'CPI YoY below 2.7%',
+      voidSplitClause: 'void if release cancelled',
+      outcomeSetHash: 'aa11bb22cc33dd44ee55',
+      missingFields: [],
+    },
+    wealthsimpleTicket: null,
+    ibkrOrderPayload: {
+      acctId: 'PAPER_DU_ONTARIO_DRYRUN',
+      conidPlaceholder: 'FX_CPI_2701',
+      secType: 'OPT_EVENT_FORECASTEX',
+      exchange: 'FORECASTX',
+      currency: 'USD',
+      symbol: 'US CPI YoY below 2.7%',
+      side: 'YES',
+      orderType: 'LMT',
+      limitPrice: 0.44,
+      quantity: 568,
+      notionalUsd: 250,
+      tif: 'DAY',
+      outsideRth: false,
+      dryRun: true,
+      paperOnly: true,
+      ordersPlaced: 0,
+    },
+    dualLock: {
+      certificateVersion: 'ontario-dual-lock-v1',
+      pqcReservedAlg: 'ML-DSA-65',
+      dualLockPassed: true,
+      paperOnly: true,
+      dryRun: true,
+      provesByteCommitmentOnly: true,
+      lockA: {
+        gate: 'MissionFileGate',
+        passed: true,
+        verdict: 'AUTHORIZED',
+        missionId: 'ontario-paper-rails-v1',
+        venue: 'ibkr_canada_forecastex',
+        notionalUsd: 250,
+        maxNotionalUsd: 10000,
+        violations: [],
+      },
+      lockB: {
+        gate: 'CSA_CIRO_91_307_AND_WORDING_CROWDING',
+        passed: true,
+        verdict: 'COMPLIANT_ONTARIO_RAIL',
+        ruleCitations: ['CSA/CIRO Staff Notice 91-307'],
+        wordingRisk: 'LOW',
+        missingRuleFields: [],
+        crowdingR0: 0,
+        violations: [],
+      },
+    },
+    evaluatedAtUtc: '2026-12-20T03:40:00.000Z',
+    seal: {
+      receiptId: 'on-rcpt-112233445566',
+      payloadHash: 'feedface1234567890abcdef',
+      signature: 'sigOntario==',
+      publicKey: 'pubOntario==',
+      sealedAt: '2026-12-20T03:40:00.000Z',
+      algorithm: 'Ed25519',
+      keyMode: 'persistent',
+      pqcReservedAlg: 'ML-DSA-65',
+    },
+    ...overrides,
+  };
+}
+
+function makeOntarioRailsPayload(capitalUsd: number): OntarioRailsSnapshotReport {
+  const wsTicket = makeOntarioTicket({
+    ticketId: 'ws-boc-hold',
+    venue: 'wealthsimple_predict',
+    category: 'economic',
+    symbolOrEvent: 'Bank of Canada holds overnight rate Jan 2027',
+    executionMode: 'MANUAL_CHECKLIST_NO_PUBLIC_API',
+    ibkrOrderPayload: null,
+    wealthsimpleTicket: {
+      executionMode: 'MANUAL_CHECKLIST_NO_PUBLIC_API',
+      apiNotice:
+        'Wealthsimple Predict has no public retail order API; manual verification checklist only inside Ontario regulated app.',
+      venue: 'wealthsimple_predict',
+      category: 'economic',
+      contractTitle: 'Bank of Canada holds overnight rate Jan 2027',
+      side: 'YES',
+      targetNotionalUsd: 250,
+      limitPrice: 0.62,
+      estimatedContracts: 403,
+      manualChecklist: [
+        'Confirm Ontario regulated Wealthsimple Predict contract matches economic category.',
+        'Verify resolution agency (Bank of Canada) and cutoff UTC.',
+      ],
+      dryRun: true,
+      paperOnly: true,
+      ordersPlaced: 0,
+    },
+  });
+
+  const fxTicket = makeOntarioTicket({
+    ticketId: 'fx-cpi-27',
+    venue: 'ibkr_canada_forecastex',
+    category: 'economic',
+    symbolOrEvent: 'US CPI YoY below 2.7%',
+  });
+
+  const barbellTicket = makeOntarioTicket({
+    ticketId: 'bb-vrt',
+    venue: 'ibkr_canada_equities',
+    category: 'equity',
+    symbolOrEvent: 'VRT',
+    side: 'BUY',
+    notionalUsd: 2700,
+    limitPrice: 170.58,
+    priceSource: 'live_market_data',
+    ibkrOrderPayload: {
+      acctId: 'PAPER_DU_ONTARIO_DRYRUN',
+      conidPlaceholder: 'STK_VRT',
+      secType: 'STK',
+      exchange: 'SMART',
+      currency: 'USD',
+      symbol: 'VRT',
+      side: 'BUY',
+      orderType: 'LMT',
+      limitPrice: 170.58,
+      quantity: 15,
+      notionalUsd: 2558.7,
+      tif: 'DAY',
+      outsideRth: false,
+      dryRun: true,
+      paperOnly: true,
+      ordersPlaced: 0,
+    },
+  });
+
+  const blockedSports = makeOntarioTicket({
+    ticketId: 'blk-nfl',
+    venue: 'wealthsimple_predict',
+    category: 'sports',
+    symbolOrEvent: 'NFL Super Bowl winner',
+    allowed: false,
+    verdict: 'BLOCKED_BY_CSA_CIRO_91_307',
+    executionMode: 'BLOCKED',
+    ibkrOrderPayload: null,
+    compliance: {
+      allowed: false,
+      verdict: 'BLOCKED_BY_CSA_CIRO_91_307',
+      jurisdiction: 'CA-ON',
+      normalizedVenue: 'wealthsimple_predict',
+      normalizedCategory: 'sports',
+      matchedProhibitedKeywords: ['nfl', 'super bowl'],
+      ruleCitations: [
+        'CSA/CIRO Staff Notice 91-307 & CIRO Bulletin 26-0215 (sports and entertainment event contracts prohibited on Canadian dealer rails)',
+      ],
+      violations: [
+        {
+          code: 'PROHIBITED_SPORTS_CATEGORY',
+          message: 'Sports event contracts are prohibited on Ontario dealer rails.',
+          citation: 'CSA/CIRO Staff Notice 91-307 & CIRO Bulletin 26-0215',
+        },
+      ],
+      wordingRisk: 'LOW',
+      wordingTriggers: [],
+      crowdingR0: 0,
+    },
+  });
+
+  const blockedOscars = makeOntarioTicket({
+    ticketId: 'blk-oscars',
+    venue: 'ibkr_canada_forecastex',
+    category: 'entertainment',
+    symbolOrEvent: 'Oscars Best Picture winner',
+    allowed: false,
+    verdict: 'BLOCKED_BY_CSA_CIRO_91_307',
+    executionMode: 'BLOCKED',
+    ibkrOrderPayload: null,
+    compliance: {
+      allowed: false,
+      verdict: 'BLOCKED_BY_CSA_CIRO_91_307',
+      jurisdiction: 'CA-ON',
+      normalizedVenue: 'ibkr_canada_forecastex',
+      normalizedCategory: 'entertainment',
+      matchedProhibitedKeywords: ['oscars'],
+      ruleCitations: ['CSA/CIRO Staff Notice 91-307 & CIRO Bulletin 26-0215'],
+      violations: [
+        {
+          code: 'PROHIBITED_ENTERTAINMENT_CATEGORY',
+          message: 'Entertainment contracts are prohibited on Ontario dealer rails.',
+          citation: 'CSA/CIRO Staff Notice 91-307 & CIRO Bulletin 26-0215',
+        },
+      ],
+      wordingRisk: 'LOW',
+      wordingTriggers: [],
+      crowdingR0: 0,
+    },
+  });
+
+  const blockedPm = makeOntarioTicket({
+    ticketId: 'blk-pm-intl',
+    venue: 'polymarket_intl',
+    category: 'economic',
+    symbolOrEvent: 'Fed holds target rate steady',
+    allowed: false,
+    verdict: 'BLOCKED_BY_CSA_CIRO_91_307',
+    executionMode: 'BLOCKED',
+    ibkrOrderPayload: null,
+    compliance: {
+      allowed: false,
+      verdict: 'BLOCKED_BY_CSA_CIRO_91_307',
+      jurisdiction: 'CA-ON',
+      normalizedVenue: 'polymarket_intl',
+      normalizedCategory: 'economic',
+      matchedProhibitedKeywords: [],
+      ruleCitations: [
+        'OSC Order re Polymarket Intl (prohibited close-only through 2027-07-17); CSA/CIRO Staff Notice 91-307',
+      ],
+      violations: [
+        {
+          code: 'OFFSHORE_POLYMARKET_INTL_PROHIBITED',
+          message: 'Polymarket Intl is close-only in Ontario through 2027-07-17.',
+          citation: 'OSC Order re Polymarket Intl (2027-07-17)',
+        },
+      ],
+      wordingRisk: 'LOW',
+      wordingTriggers: [],
+      crowdingR0: 0,
+    },
+  });
+
+  return {
+    engine: 'frontier-alpha-ontario-rails-v1',
+    jurisdiction: 'CA-ON',
+    dryRun: true,
+    paperOnly: true,
+    ordersPlaced: 0,
+    capitalRiskedUsd: 0,
+    paperTradingOnly: true,
+    provesByteCommitmentOnly: true,
+    asOfUtc: '2026-12-20T03:40:00.000Z',
+    capitalUsd,
+    ibkrGateway: {
+      configured: false,
+      reachable: false,
+      authenticated: false,
+      mode: 'offline_paper_formatter',
+      gatewayHost: null,
+      latencyMs: 0,
+      note: 'IBKR_CP_GATEWAY_URL unset; offline paper payload formatter active.',
+    },
+    complianceMetadata: {
+      regulatoryFramework: ['CSA/CIRO Staff Notice 91-307', 'CIRO Bulletin 26-0215'],
+      allowedCategories: ['economic', 'financial', 'climate', 'equity', 'etf', 'option'],
+      allowedVenues: [
+        'wealthsimple_predict',
+        'ibkr_canada_forecastex',
+        'ibkr_canada_equities',
+        'ibkr_canada_options',
+        'questrade_equities',
+      ],
+      blockedVenues: ['polymarket_intl', 'kalshi_direct'],
+      blockedCategories: ['sports', 'entertainment'],
+      perimeter: {
+        ontarioPolymarketIntlStatus: 'PROHIBITED_CLOSE_ONLY_OSC_TO_2027_07_17',
+        directKalshiCanadaStatus: 'RESTRICTED_DEALER_RAILS_ONLY',
+        kalshiDevAgreementNotice:
+          'API v1.1 limits raw market data reuse; derived read-only analytics only',
+        heartbeatWarning:
+          'Never invoke Polymarket order heartbeat on prod keys (no disable endpoint)',
+      },
+    },
+    summary: {
+      approvedTicketsCount: 3,
+      wealthsimplePredictCount: 1,
+      ibkrForecastExCount: 1,
+      ibkrBarbellCount: 1,
+      blockedExamplesCount: 3,
+      totalPaperNotionalUsd: 3200,
+      capitalRiskedUsd: 0,
+      ordersPlaced: 0,
+    },
+    wealthsimplePredictTickets: [wsTicket],
+    ibkrForecastExTickets: [fxTicket],
+    ibkrBarbellTickets: [barbellTicket],
+    blockedExamples: [blockedSports, blockedOscars, blockedPm],
+    dualLock: wsTicket.dualLock,
+    seal: {
+      receiptId: 'on-snap-998877665544',
+      payloadHash: 'bead1234567890abcdef',
+      signature: 'sigSnapOntario==',
+      publicKey: 'pubSnapOntario==',
+      sealedAt: '2026-12-20T03:40:00.000Z',
+      algorithm: 'Ed25519',
+      keyMode: 'persistent',
+      pqcReservedAlg: 'ML-DSA-65',
     },
   };
 }
@@ -1017,6 +1496,126 @@ describe('DarwinImmunePanel', () => {
         });
       }
 
+      if (url.startsWith('/api/v1/darwin/ontario-rails/validate') && init?.method === 'POST') {
+        const body = JSON.parse(String(init.body ?? '{}')) as {
+          venue?: string;
+          category?: string;
+          symbolOrEvent?: string;
+          side?: 'YES' | 'NO' | 'BUY' | 'SELL';
+          notionalUsd?: number;
+        };
+        const venue = body.venue ?? 'ibkr_canada_forecastex';
+        const category = body.category ?? 'economic';
+        const symbol = body.symbolOrEvent ?? 'US CPI YoY below 2.7%';
+        const isBlocked =
+          category === 'sports' ||
+          category === 'entertainment' ||
+          venue === 'polymarket_intl' ||
+          venue === 'kalshi_direct' ||
+          /\bnfl\b/i.test(symbol);
+        const ticket = makeOntarioTicket({
+          ticketId: isBlocked ? 'val-blocked-1' : 'val-approved-1',
+          venue,
+          category,
+          symbolOrEvent: symbol,
+          side: body.side ?? 'YES',
+          notionalUsd: Number(body.notionalUsd ?? 250),
+          allowed: !isBlocked,
+          verdict: isBlocked ? 'BLOCKED_BY_CSA_CIRO_91_307' : 'APPROVED_PAPER_TICKET',
+          executionMode: isBlocked ? 'BLOCKED' : 'IBKR_CP_PAPER_ORDER_PAYLOAD',
+          rationale: isBlocked
+            ? 'Blocked fail-closed under CSA/CIRO Staff Notice 91-307 / OSC Polymarket Intl order.'
+            : 'Approved dry-run paper ticket under CSA/CIRO 91-307 economic rail.',
+          compliance: {
+            allowed: !isBlocked,
+            verdict: isBlocked ? 'BLOCKED_BY_CSA_CIRO_91_307' : 'COMPLIANT_ONTARIO_RAIL',
+            jurisdiction: 'CA-ON',
+            normalizedVenue: venue,
+            normalizedCategory: category,
+            matchedProhibitedKeywords: /\bnfl\b/i.test(symbol) ? ['nfl'] : [],
+            ruleCitations: isBlocked
+              ? [
+                  venue === 'polymarket_intl'
+                    ? 'OSC Order re Polymarket Intl (2027-07-17)'
+                    : 'CSA/CIRO Staff Notice 91-307 & CIRO Bulletin 26-0215',
+                ]
+              : ['CSA/CIRO Staff Notice 91-307'],
+            violations: isBlocked
+              ? [
+                  {
+                    code:
+                      venue === 'polymarket_intl'
+                        ? 'OFFSHORE_POLYMARKET_INTL_PROHIBITED'
+                        : 'PROHIBITED_SPORTS_CATEGORY',
+                    message:
+                      venue === 'polymarket_intl'
+                        ? 'Polymarket Intl is close-only in Ontario through 2027-07-17.'
+                        : 'Sports contracts are prohibited on Ontario dealer rails.',
+                    citation:
+                      venue === 'polymarket_intl'
+                        ? 'OSC Order re Polymarket Intl (2027-07-17)'
+                        : 'CSA/CIRO Staff Notice 91-307',
+                  },
+                ]
+              : [],
+            wordingRisk: 'LOW',
+            wordingTriggers: [],
+            crowdingR0: 0,
+          },
+          dualLock: {
+            certificateVersion: 'ontario-dual-lock-v1',
+            pqcReservedAlg: 'ML-DSA-65',
+            dualLockPassed: !isBlocked,
+            paperOnly: true,
+            dryRun: true,
+            provesByteCommitmentOnly: true,
+            lockA: {
+              gate: 'MissionFileGate',
+              passed: !isBlocked,
+              verdict: isBlocked ? 'MISSION_BREACH' : 'AUTHORIZED',
+              missionId: 'ontario-paper-rails-v1',
+              venue,
+              notionalUsd: Number(body.notionalUsd ?? 250),
+              maxNotionalUsd: 10000,
+              violations: [],
+            },
+            lockB: {
+              gate: 'CSA_CIRO_91_307_AND_WORDING_CROWDING',
+              passed: !isBlocked,
+              verdict: isBlocked ? 'BLOCKED_BY_CSA_CIRO_91_307' : 'COMPLIANT_ONTARIO_RAIL',
+              ruleCitations: ['CSA/CIRO Staff Notice 91-307'],
+              wordingRisk: 'LOW',
+              missingRuleFields: [],
+              crowdingR0: 0,
+              violations: [],
+            },
+          },
+        });
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({ success: true, data: ticket }),
+        });
+      }
+
+      if (url.startsWith('/api/v1/darwin/ontario-rails')) {
+        const parsed = new URL(url, 'http://localhost');
+        const cap = Number(parsed.searchParams.get('capital') ?? 50000);
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            success: true,
+            data: makeOntarioRailsPayload(cap),
+            meta: {
+              paperTradingOnly: true,
+              provesByteCommitmentOnly: true,
+              pqcReservedAlg: 'ML-DSA-65',
+            },
+          }),
+        });
+      }
+
       if (url.startsWith('/api/v1/darwin/shadow-ledger')) {
         const parsed = new URL(url, 'http://localhost');
         const clipUsd = Number(parsed.searchParams.get('clipUsd') ?? 500);
@@ -1483,8 +2082,40 @@ describe('DarwinImmunePanel', () => {
       // Persistent Ed25519 seal badge
       const sealBadge = screen.getByTestId('shadow-seal-badge');
       expect(sealBadge).toHaveTextContent('Ed25519 (persistent) shadow-rcpt-');
+      expect(sealBadge).toHaveTextContent('pqcReservedAlg: ML-DSA-65');
       expect(sealBadge).toHaveTextContent('Hash cafebabe9876');
       expect(sealBadge).toHaveTextContent('arXiv:2508.03474');
+
+      // v2 Compliance Banner, N_eff strip, On-Chain BUY delta, Skew flag
+      const complianceBanner = screen.getByTestId('shadow-compliance-banner');
+      expect(complianceBanner).toHaveTextContent('2027-07-17');
+      expect(complianceBanner).toHaveTextContent('RESTRICTED_DEALER_RAILS_ONLY');
+      expect(complianceBanner).toHaveTextContent(/heartbeat/i);
+      expect(complianceBanner).toHaveTextContent(/API v1\.1/i);
+
+      const v2Strip = screen.getByTestId('shadow-v2-telemetry-strip');
+      expect(v2Strip).toHaveTextContent('py-clob-client#326');
+      expect(v2Strip).toHaveTextContent('$2.45');
+      expect(v2Strip).toHaveTextContent('STALE >250ms');
+
+      const neffStrip = screen.getByTestId('shadow-neff-strip');
+      expect(neffStrip).toHaveTextContent('275 @ IR=0.15');
+      expect(neffStrip).toHaveTextContent('155 @ 0.20');
+      expect(neffStrip).toHaveTextContent('99 @ 0.25');
+      expect(neffStrip).toHaveTextContent('69 @ 0.30');
+
+      // v2 row telemetry & auto-expanded 5-field Rule Audit pills
+      expect(table).toHaveTextContent('q_BE 75.5%');
+      expect(table).toHaveTextContent('Cap 5%');
+      expect(table).toHaveTextContent('+0.56%/mo');
+      expect(table).toHaveTextContent('NO->YES +42 bps');
+      expect(table).toHaveTextContent('+$1.10 on-chain');
+      const ruleAudit = screen.getByTestId('shadow-opp-rule-audit-opp-pm-exec-1');
+      expect(ruleAudit).toHaveTextContent('sourceAgency: Federal Reserve FOMC');
+      expect(ruleAudit).toHaveTextContent('cutoffTimestampUtc: 2027-01-27T19:00:00Z');
+      expect(ruleAudit).toHaveTextContent('triggerPredicate: holds target rate steady');
+      expect(ruleAudit).toHaveTextContent('voidSplitClause: void if meeting cancelled');
+      expect(ruleAudit).toHaveTextContent('outcomeSetHash: 998877665544');
 
       // Switch clip size to $1,000 -> triggers GET with clipUsd=1000
       fireEvent.click(screen.getByTestId('shadow-clip-1000'));
@@ -1579,6 +2210,127 @@ describe('DarwinImmunePanel', () => {
       expect(screen.getByTestId('spectral-radar-verdict-badge')).toHaveTextContent('HEALTHY');
       expect(screen.getByTestId('spectral-rms-illusion-tile')).toHaveTextContent('CLEAR');
     });
+  });
+
+  it('renders Ontario Rails tab, blocked CSA/CIRO 91-307 table, interactive ticket validation, and JSON export', async () => {
+    const createObjectUrlMock = vi.fn<(blob: Blob) => string>(() => 'blob:ontario-rails-test');
+    const revokeObjectUrlMock = vi.fn();
+    const capturedBlobs: Blob[] = [];
+    const originalCreateObjectUrl = URL.createObjectURL;
+    const originalRevokeObjectUrl = URL.revokeObjectURL;
+    Object.defineProperty(URL, 'createObjectURL', {
+      configurable: true,
+      writable: true,
+      value: (blob: Blob) => {
+        capturedBlobs.push(blob);
+        return createObjectUrlMock(blob);
+      },
+    });
+    Object.defineProperty(URL, 'revokeObjectURL', {
+      configurable: true,
+      writable: true,
+      value: revokeObjectUrlMock,
+    });
+    const clickedDownloads: Array<{ download: string; href: string }> = [];
+    const anchorClickSpy = vi
+      .spyOn(HTMLAnchorElement.prototype, 'click')
+      .mockImplementation(function (this: HTMLAnchorElement) {
+        clickedDownloads.push({ download: this.download, href: this.href });
+      });
+
+    try {
+      const { container } = render(<DarwinImmunePanel />);
+
+      await waitFor(() => {
+        expect(screen.getByTestId('tab-ontario-rails')).toBeInTheDocument();
+      });
+
+      fireEvent.click(screen.getByTestId('tab-ontario-rails'));
+
+      await waitFor(() => {
+        expect(screen.getByTestId('ontario-rails-panel')).toBeInTheDocument();
+        expect(screen.getByTestId('ontario-kpi-strip')).toBeInTheDocument();
+      });
+
+      expect(fetchMock).toHaveBeenCalledWith(
+        '/api/v1/darwin/ontario-rails?capital=50000',
+        expect.objectContaining({ signal: expect.any(AbortSignal) })
+      );
+
+      // Wealthsimple Predict + IBKR ForecastEx + Barbell sections
+      expect(screen.getByTestId('ontario-wealthsimple-section')).toHaveTextContent(
+        'Bank of Canada holds overnight rate Jan 2027'
+      );
+      expect(screen.getByTestId('ontario-ibkr-forecastex-section')).toHaveTextContent(
+        'US CPI YoY below 2.7%'
+      );
+      expect(screen.getByTestId('ontario-ibkr-barbell-section')).toHaveTextContent('VRT');
+      expect(screen.getByTestId('ontario-rails-panel')).toHaveTextContent(
+        'DRY RUN // PAPER ONLY // 0 ORDERS'
+      );
+
+      // Blocked CSA/CIRO 91-307 table
+      const blockedTable = screen.getByTestId('ontario-blocked-table');
+      expect(blockedTable).toHaveTextContent('NFL Super Bowl winner');
+      expect(blockedTable).toHaveTextContent('Oscars Best Picture winner');
+      expect(blockedTable).toHaveTextContent('Polymarket Intl');
+      expect(blockedTable).toHaveTextContent('BLOCKED_BY_CSA_CIRO_91_307');
+      expect(blockedTable).toHaveTextContent('2027-07-17');
+
+      // Dual-Lock Ed25519 Certificate badge
+      const sealBadge = screen.getByTestId('ontario-dual-lock-seal-badge');
+      expect(sealBadge).toHaveTextContent('Ed25519 (persistent) on-snap-9988');
+      expect(sealBadge).toHaveTextContent('pqcReservedAlg: ML-DSA-65');
+
+      // Interactive ticket validation: Valid ForecastEx CPI
+      fireEvent.click(screen.getByTestId('ontario-validate-submit'));
+      await waitFor(() => {
+        expect(screen.getByTestId('ontario-validation-result')).toHaveTextContent(
+          'APPROVED_PAPER_TICKET'
+        );
+      });
+
+      // Interactive ticket validation: Blocked NFL sports contract
+      fireEvent.click(screen.getByTestId('ontario-preset-nfl'));
+      fireEvent.click(screen.getByTestId('ontario-validate-submit'));
+      await waitFor(() => {
+        const result = screen.getByTestId('ontario-validation-result');
+        expect(result).toHaveTextContent('BLOCKED_BY_CSA_CIRO_91_307');
+        expect(result).toHaveTextContent('Lock B CSA/CIRO 91-307: FAIL');
+      });
+
+      // Interactive ticket validation: Blocked Polymarket Intl
+      fireEvent.click(screen.getByTestId('ontario-preset-polymarket'));
+      fireEvent.click(screen.getByTestId('ontario-validate-submit'));
+      await waitFor(() => {
+        expect(screen.getByTestId('ontario-validation-result')).toHaveTextContent(
+          'OFFSHORE_POLYMARKET_INTL_PROHIBITED'
+        );
+      });
+
+      // Client-side JSON export
+      fireEvent.click(screen.getByTestId('ontario-export-json'));
+      expect(createObjectUrlMock).toHaveBeenCalledTimes(1);
+      expect(revokeObjectUrlMock).toHaveBeenCalledTimes(1);
+      expect(clickedDownloads[0]?.download).toMatch(/^ontario-rails-50000usd-.*\.json$/);
+      expect(capturedBlobs[0]?.type).toBe('application/json;charset=utf-8');
+
+      // Zero em dashes or en dashes in rendered Ontario Rails UI
+      expect(container.textContent ?? '').not.toContain('\u2014');
+      expect(container.textContent ?? '').not.toContain('\u2013');
+    } finally {
+      anchorClickSpy.mockRestore();
+      Object.defineProperty(URL, 'createObjectURL', {
+        configurable: true,
+        writable: true,
+        value: originalCreateObjectUrl,
+      });
+      Object.defineProperty(URL, 'revokeObjectURL', {
+        configurable: true,
+        writable: true,
+        value: originalRevokeObjectUrl,
+      });
+    }
   });
 
   it('contains zero em dashes in source and rendered UI', async () => {

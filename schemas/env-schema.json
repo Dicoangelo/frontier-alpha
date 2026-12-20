@@ -496,6 +496,14 @@
       "sourceUrl": "internal",
       "lastVerified": "2026-06-16",
       "description": "Optional token-ceiling override for the substrate-first explainer routing in `src/services/ExplanationService.ts`. Falls back to the in-code default when unset or non-numeric."
+    },
+    {
+      "name": "IBKR_CP_GATEWAY_URL",
+      "required": false,
+      "regex": "^https?://[^\\s]+$",
+      "sourceUrl": "https://www.interactivebrokers.com/campus/ibkr-api-page/cpapi-v1/",
+      "lastVerified": "2026-12-20",
+      "description": "Optional read-only IBKR Client Portal Gateway base URL for `src/cvrf/OntarioMarketAdapter.ts`. Never transmits orders; falls back cleanly to the offline paper payload formatter when unset or unreachable."
     }
   ],
   "ignoredEnvNames": [

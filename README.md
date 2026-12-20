@@ -15,7 +15,7 @@
 
 <br/>
 
-[![Endpoints 134+](https://img.shields.io/badge/Endpoints-134%2B-7B2CFF?style=for-the-badge&labelColor=05070D)](docs/API.md)
+[![Endpoints 136+](https://img.shields.io/badge/Endpoints-136%2B-7B2CFF?style=for-the-badge&labelColor=05070D)](docs/API.md)
 [![Server Tests 1152+](https://img.shields.io/badge/Server_Tests-1%2C152%2B-22D3EE?style=for-the-badge&labelColor=05070D)](tests)
 [![BoundaryCore v0.5.0](https://img.shields.io/badge/BoundaryCore-v0.5.0-7B2CFF?style=for-the-badge&labelColor=05070D)](https://frontier-alpha.metaventionsai.com/boundary)
 [![Ed25519 + ML-DSA-65](https://img.shields.io/badge/ForensicSeal-Ed25519_%2B_ML--DSA--65-22D3EE?style=for-the-badge&labelColor=05070D)](src/forensics/ForensicSeal.ts)
@@ -36,7 +36,7 @@
 
 ## Platform Overview
 
-Frontier Alpha combines three independently verifiable layers in a single TypeScript codebase (`156` server TS files, `34` route modules, `134` static endpoint registrations / `136` live HTTP routes including `/api/v1/boundary/tomography` aliases, `25` client pages, `123` components, `18` Supabase migrations, `1,152` server Vitest tests, and `314` client Vitest tests):
+Frontier Alpha combines three independently verifiable layers in a single TypeScript codebase (`157` server TS files, `34` route modules, `136` static endpoint registrations / `138` live HTTP routes including `/api/v1/boundary/tomography` aliases, `25` client pages, `123` components, `18` Supabase migrations, `1,150+` server Vitest tests, and `314+` client Vitest tests):
 
 1. **Cognitive Factor Intelligence (76+ Factors)**
    - **Factor Engine (`src/factors/FactorEngine.ts`)**: `76` quantitative factor definitions across 6 canonical categories (`style`, `volatility`, `quality`, `sentiment`, `macro`, `sector`), extending Fama-French 5 with technical, valuation, growth, liquidity, earnings, and GICS sector exposures.
@@ -52,7 +52,7 @@ Frontier Alpha combines three independently verifiable layers in a single TypeSc
 3. **Metaventions BoundaryCore `v0.5.0` Engine**
    - **Cross-Family Spectral Contagion & Factor Crowding Radar** (`GET`/`POST /api/v1/boundary/spectral-radar`): Pure-TypeScript Jacobi symmetric eigensolver with zero native dependencies, Roy-Vetterli effective rank (`eRank`), Marchenko-Pastur upper bulk edge excursion (`lambda_1 / lambda_+`), cross-family subspace alignment (`C_spec`), RMS Spread Illusion detection, and Unified Rank-per-Dollar leave-one-out pruning (`src/services/spectralRadar.ts`).
    - **Silent Collapse Tomography `v3.0`** (`GET`/`POST /api/v1/boundary/tomography`, legacy alias `/api/v1/darwin/tomography`): Five-sensor decision-plane verification covering `SVDCollapseSensor`, `ConstraintRankAuditor`, `AnchorDriftGuard`, `CompactionLivelockGuard` (`MAST-4`), and `MissionFileGate`, emitting canonical `resource_sink_span` digests (`src/cvrf/SilentCollapseTomography.ts`).
-   - **POLYTOPE-ORACLE Live L2 Executable-Depth Shadow Ledger** (`GET /api/v1/darwin/shadow-ledger`, `POST /api/v1/darwin/shadow-ledger/scan`): Strictly read-only Polymarket and Kalshi CLOB microstructure auditor (`$0` risked, `0` orders placed) normalizing venue book sort order, exact quadratic taker fee curves, binary duality asks, and cross-venue wording basis traps (`src/cvrf/PolytopeShadowLogger.ts`).
+   - **POLYTOPE-ORACLE Live L2 Executable-Depth Shadow Ledger v2 & Ontario CSA/CIRO 91-307 Paper Rails** (`GET /api/v1/darwin/shadow-ledger`, `POST /api/v1/darwin/shadow-ledger/scan`, `OntarioMarketAdapter.ts`): Strictly read-only Polymarket and Kalshi CLOB microstructure auditor (`$0` risked, `0` orders placed) plus Ontario CSA/CIRO 91-307 paper-rail guardrails normalizing venue book sort order, exact quadratic taker fee curves, binary duality asks, and cross-venue wording basis traps (`src/cvrf/PolytopeShadowLogger.ts`, `src/cvrf/OntarioMarketAdapter.ts`).
    - **DARWIN-THYMUS PreMortem Gate** (`POST /api/v1/darwin/premortem`): Closed-API log-odds immune commit score with structural epitope routing (`k_struct`) and Metamorphic CEP verifier-fairness checks (`src/cvrf/ThymusPreMortem.ts`).
    - **Ed25519 `ForensicSeal` Receipts** (`GET /api/v1/seal/public-key`, `POST /api/v1/seal/verify`): Stateless, canonicalized SHA-256 subject commitment signed with Ed25519 (`ML-DSA-65` reserved slot) across backtests, insights, forecasts, premortems, tomography verdicts, shadow snapshots, and spectral radar snapshots (`src/forensics/ForensicSeal.ts`).
 
@@ -109,7 +109,7 @@ flowchart TB
 
         subgraph SERVER["API Layer (Fastify 5.11 + Node 20)"]
             direction LR
-            ROUTES["34 Route Modules\n(134 Static / 136 Live Routes)"]
+            ROUTES["34 Route Modules\n(136 Static / 138 Live Routes)"]
             FACTOR_ENG["Factor Engine\n(76 Quantitative Factors)"]
             EXPLAIN["Cognitive Explainer\n(DeepSeek / OpenAI / Template)"]
         end
@@ -165,9 +165,9 @@ flowchart TB
 | Metric | Value | Source |
 |---|---|---|
 | Package version | `2.0.0` | `package.json`, `client/package.json` |
-| Server TypeScript files | `156` (`148` non-test + `8` in-source tests) | `schemas/arch.json` |
+| Server TypeScript files | `157` (`149` non-test + `8` in-source tests) | `schemas/arch.json` |
 | Fastify route modules | `34` | `src/routes/*.ts` |
-| API endpoints | `134` static registrations (`136` live HTTP routes incl. `/boundary/tomography` aliases) | `src/routes/*.ts` |
+| API endpoints | `136` static registrations (`138` live HTTP routes incl. `/boundary/tomography` aliases) | `src/routes/*.ts` |
 | Vercel serverless entry files | `4` (`api/fastify.ts`, `api/openapi.ts`, `api/docs.ts`, `api/edge/quotes.ts`) | `api/` |
 | Supabase SQL migrations | `18` | `supabase/migrations/` |
 | Health integration probes | `15` | `src/routes/health.ts` |

@@ -26,6 +26,11 @@ import {
   type ShadowMarketOverride,
 } from '../cvrf/PolytopeShadowLogger.js';
 import {
+  buildOntarioRailsSnapshot,
+  validateOntarioPaperTicket,
+  type OntarioTicketValidationRequest,
+} from '../cvrf/OntarioMarketAdapter.js';
+import {
   evaluateThymusPreMortem,
   type PreMortemRequest,
 } from '../cvrf/ThymusPreMortem.js';
@@ -780,6 +785,145 @@ export async function darwinRoutes(fastify: FastifyInstance, opts: RouteContext)
           },
         });
       }
+    }
+  );
+
+  // GET /api/v1/darwin/ontario-rails?capital=50000
+  fastify.get<{
+    Querystring: { capital?: string };
+    Reply: APIResponse<unknown>;
+  }>(
+    '/api/v1/darwin/ontario-rails',
+    { preHandler: publicRateLimit },
+    async (request, reply) => {
+      const start = Date.now();
+      const rawCapital =
+        request.query.capital !== undefined ? Number(request.query.capital) : 50_000;
+      const capitalUsd = Number.isFinite(rawCapital)
+        ? Math.max(1000, Math.min(10_000_000, rawCapital))
+        : 50_000;
+
+      try {
+        // Pull live Chokepoint Barbell prices gracefully (cache first, short read-only probe fallback)
+        const barbellSymbols = ['VRT', 'FIX', 'BE', 'GLD', 'SHY', 'XLU'];
+        const livePrices: Record<string, number> = {};
+        const now = Date.now();
+        const cacheWarm =
+          regimeCache !== null && now - regimeCache.fetchedAtMs < REGIME_CACHE_TTL_MS;
+
+        if (cacheWarm && regimeCache) {
+          for (const sym of barbellSymbols) {
+            const px = regimeCache.prices[sym];
+            if (typeof px === 'number' && Number.isFinite(px) && px > 0) {
+              livePrices[sym] = px;
+            }
+          }
+        } else {
+          await Promise.allSettled(
+            barbellSymbols.map(async (sym) => {
+              const bars = await Promise.race([
+                server.dataProvider.getHistoricalPrices(sym, 5),
+                new Promise<Price[]>((resolve) => setTimeout(() => resolve([]), 1200)),
+              ]);
+              if (Array.isArray(bars) && bars.length > 0) {
+                const ordered = [...bars].sort(
+                  (a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime()
+                );
+                const lastClose = ordered[ordered.length - 1]?.close;
+                if (typeof lastClose === 'number' && Number.isFinite(lastClose) && lastClose > 0) {
+                  livePrices[sym] = Number(lastClose.toFixed(2));
+                }
+              }
+            })
+          );
+        }
+
+        const report = await buildOntarioRailsSnapshot({
+          capitalUsd,
+          livePrices,
+        });
+
+        return {
+          success: true,
+          data: report,
+          meta: {
+            timestamp: new Date(),
+            requestId: request.id,
+            latencyMs: Date.now() - start,
+            paperTradingOnly: true,
+            provesByteCommitmentOnly: true,
+            pqcReservedAlg: 'ML-DSA-65',
+          } as APIResponse<unknown>['meta'],
+        };
+      } catch (err) {
+        logger.error({ err }, 'Darwin ontario-rails GET snapshot failed');
+        return reply.status(502).send({
+          success: false,
+          error: {
+            code: 'UPSTREAM_ERROR',
+            message: 'Failed to build Ontario-compliant paper rails snapshot',
+          },
+        });
+      }
+    }
+  );
+
+  // POST /api/v1/darwin/ontario-rails/validate
+  fastify.post<{
+    Body: Partial<OntarioTicketValidationRequest> | undefined;
+    Reply: APIResponse<unknown>;
+  }>(
+    '/api/v1/darwin/ontario-rails/validate',
+    { preHandler: publicRateLimit },
+    async (request, reply) => {
+      const start = Date.now();
+      const body = request.body && typeof request.body === 'object' ? request.body : null;
+
+      if (
+        !body ||
+        typeof body.venue !== 'string' ||
+        body.venue.trim() === '' ||
+        typeof body.category !== 'string' ||
+        body.category.trim() === '' ||
+        typeof body.symbolOrEvent !== 'string' ||
+        body.symbolOrEvent.trim() === ''
+      ) {
+        return reply.status(400).send({
+          success: false,
+          error: {
+            code: 'VALIDATION_ERROR',
+            message: 'venue, category, and symbolOrEvent strings are required',
+          },
+        });
+      }
+
+      const report = validateOntarioPaperTicket({
+        venue: body.venue,
+        category: body.category,
+        symbolOrEvent: body.symbolOrEvent,
+        side: typeof body.side === 'string' ? body.side : undefined,
+        notionalUsd: typeof body.notionalUsd === 'number' ? body.notionalUsd : undefined,
+        maxNotionalUsd:
+          typeof body.maxNotionalUsd === 'number' ? body.maxNotionalUsd : undefined,
+        limitPrice: typeof body.limitPrice === 'number' ? body.limitPrice : undefined,
+        ruleText: typeof body.ruleText === 'string' ? body.ruleText : undefined,
+        endDate: typeof body.endDate === 'string' ? body.endDate : undefined,
+        crowdingR0: typeof body.crowdingR0 === 'number' ? body.crowdingR0 : undefined,
+        dryRun: typeof body.dryRun === 'boolean' ? body.dryRun : true,
+      });
+
+      return {
+        success: true,
+        data: report,
+        meta: {
+          timestamp: new Date(),
+          requestId: request.id,
+          latencyMs: Date.now() - start,
+          paperTradingOnly: true,
+          provesByteCommitmentOnly: true,
+          pqcReservedAlg: 'ML-DSA-65',
+        } as APIResponse<unknown>['meta'],
+      };
     }
   );
 }

@@ -37,6 +37,29 @@ export {
   twoSidedNormalPValue,
 } from './FalsificationGate.js';
 export {
+  computeInterleavedSubstreamEValue,
+  computeNonstationaryTauGate,
+  evaluateMartingaleAdmission,
+} from './MartingaleAdmission.js';
+export type {
+  AdmissionStatus,
+  MartingaleAdmissionConfig,
+  MartingaleAdmissionReport,
+  MartingaleRuleCandidate,
+  MartingaleRuleResult,
+  NonstationaryShiftType,
+  NonstationaryTauInput,
+  NonstationaryTauReport,
+} from './MartingaleAdmission.js';
+export {
+  evaluateKyleMicrostructure,
+  formatKyleResponseRulePrompt,
+} from './KyleImpactGate.js';
+export type {
+  KyleImpactVerdict,
+  KyleMicrostructureReport,
+} from './KyleImpactGate.js';
+export {
   DEFAULT_CHOKEPOINT_BARBELL,
   closesToReturns,
   computePhase2BRegime,

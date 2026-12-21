@@ -1,13 +1,13 @@
 {
-  "generatedAt": "2026-12-20T14:36:15.382Z",
-  "headSha": "10526aa15eb13bd4b93bfa499b2f0896c90fe5af",
+  "generatedAt": "2026-12-21T10:46:02.049Z",
+  "headSha": "8c57205ccd108c3d11c3f2e04657a12c617e449f",
   "version": "2.0.1",
   "server": {
-    "tsFiles": 158,
-    "tsNonTestFiles": 150,
-    "inSourceTestFiles": 8,
+    "tsFiles": 176,
+    "tsNonTestFiles": 159,
+    "inSourceTestFiles": 17,
     "routeModules": 34,
-    "endpoints": 138,
+    "endpoints": 148,
     "migrations": 18,
     "vercelApiFiles": 4,
     "testFiles": 75
@@ -52,7 +52,7 @@
     },
     {
       "module": "backtest.ts",
-      "endpoints": 1
+      "endpoints": 2
     },
     {
       "module": "billing.ts",
@@ -80,7 +80,7 @@
     },
     {
       "module": "darwin.ts",
-      "endpoints": 14
+      "endpoints": 16
     },
     {
       "module": "digest.ts",
@@ -88,7 +88,7 @@
     },
     {
       "module": "earnings.ts",
-      "endpoints": 4
+      "endpoints": 5
     },
     {
       "module": "errors.ts",
@@ -124,11 +124,11 @@
     },
     {
       "module": "options.ts",
-      "endpoints": 6
+      "endpoints": 7
     },
     {
       "module": "portfolio.ts",
-      "endpoints": 13
+      "endpoints": 15
     },
     {
       "module": "provenance.ts",
@@ -140,7 +140,7 @@
     },
     {
       "module": "seal.ts",
-      "endpoints": 2
+      "endpoints": 5
     },
     {
       "module": "sec.ts",

@@ -137,53 +137,38 @@ describe('PortfolioOptimizer — CVRF belief integration', () => {
       expect(Math.abs(momDelta)).toBeGreaterThan(0);
     });
 
-    it('FINDING: belief magnitude is inert above ~0.55 — a dial that behaves as a switch', async () => {
-      // The clamp makes conviction almost meaningless. Walking the belief weight
-      // from 0.55 to 1.0 produces byte-identical expected returns:
-      //
-      //   base     0.026418006708531273
-      //   w=0.501  0.027799831392829648
-      //   w=0.55   0.028870392768514610
-      //   w=0.75   0.028870392768514610   <- identical
-      //   w=1.00   0.028870392768514610   <- identical
-      //
-      // Why: confidence CANCELS in `beliefTilt / totalConfidence`, leaving
-      // signal * alignment, which is then clamped to |mu[i]| * 0.5. alignment is
-      // a 60-day cumulative return (~3.6%) while the bound derives from a DAILY
-      // mean return (~0.00025) — a ~100x unit mismatch, so the clamp binds for
-      // any non-trivial view and only the SIGN survives.
-      //
-      // A 55%-conviction view and a 100%-conviction view give the same portfolio.
-      // Pinned so that if the units are ever reconciled, this test fails loudly
-      // and someone re-reads this comment rather than silently changing
-      // allocations for every user holding a belief.
+    it('FIXED: belief magnitude moves expected return monotonically (daily units + non-cancelling confidence)', async () => {
+      // Previously, 60-day cumulative momentum was compared against a 1-day |mu|*0.5 clamp
+      // (~100x unit mismatch) and confidence cancelled in beliefTilt / totalConfidence.
+      // After reconciling daily units and smooth tanh bounding, conviction acts as a real dial.
       const at = async (w: number) =>
         (await optimizer.optimize(
-          SYMBOLS, prices, CONFIG, beliefs({ momentum_12m: w }, { momentum_12m: 0.2 }),
+          SYMBOLS, prices, CONFIG, beliefs({ momentum_12m: w }, { momentum_12m: 0.4 }),
         )).expectedReturn;
 
       const [a, b, c, d] = [await at(0.55), await at(0.75), await at(0.95), await at(1.0)];
-      expect(b).toBeCloseTo(a, 15);
-      expect(c).toBeCloseTo(a, 15);
-      expect(d).toBeCloseTo(a, 15);
+      const base = (await optimizer.optimize(SYMBOLS, prices, CONFIG)).expectedReturn;
+      const dist = (x: number) => Math.abs(x - base);
 
-      // ...and it is genuinely a tilt, not a no-op: it still moves off baseline.
-      const base = await optimizer.optimize(SYMBOLS, prices, CONFIG);
-      expect(a).not.toBeCloseTo(base.expectedReturn, 9);
+      expect(dist(a)).toBeGreaterThan(0);
+      expect(dist(b)).toBeGreaterThan(dist(a));
+      expect(dist(c)).toBeGreaterThan(dist(b));
+      expect(dist(d)).toBeGreaterThan(dist(c));
     });
 
-    it('SATURATES: a strong view clamps generic and momentum to the same tilt', async () => {
-      // Pinning the flip side of the test above. clampedTilt is bounded by
-      // |mu[i]| * 0.5, so once a view is strong enough both alignments hit the
-      // bound and the half-weight rule for unmapped factors stops mattering.
+    it('FIXED: momentum and unmapped generic factors produce distinct tilts at strong conviction', async () => {
+      // With daily-scaled alignment and smooth tanh bounds, the 0.5x weight for unmapped
+      // factors remains observable instead of clipping to the same ceiling as momentum.
       const strong = 0.8;
+      const base = await optimizer.optimize(SYMBOLS, prices, CONFIG);
       const generic = await optimizer.optimize(
         SYMBOLS, prices, CONFIG, beliefs({ some_unmapped_factor: 1.0 }, { some_unmapped_factor: strong }),
       );
       const momentum = await optimizer.optimize(
         SYMBOLS, prices, CONFIG, beliefs({ momentum_12m: 1.0 }, { momentum_12m: strong }),
       );
-      expect(generic.expectedReturn).toBeCloseTo(momentum.expectedReturn, 12);
+      expect(Math.abs(momentum.expectedReturn - base.expectedReturn))
+        .toBeGreaterThan(Math.abs(generic.expectedReturn - base.expectedReturn));
     });
 
     it('an ABSENT confidence map disables the concentration cap, unlike an explicit 0.5', async () => {
@@ -238,19 +223,17 @@ describe('PortfolioOptimizer — CVRF belief integration', () => {
       for (const w of weightsOf(result)) expect(w).toBeGreaterThanOrEqual(0);
     });
 
-    it('SATURATES: at high conviction the cap erases the prior tilt from weights', async () => {
-      // Documenting real behaviour, not endorsing it. At confidence 0.8 the cap
-      // is 0.30, so an interior [0.61, 0, 0.39] clamps and renormalises to
-      // [0.5, 0, 0.5] no matter which way the prior tilted. The view still moves
-      // expectedReturn, but its effect on the ALLOCATION is gone. Worth knowing
-      // before trusting high-conviction beliefs to change what you hold.
+    it('FIXED: opposing high-conviction beliefs produce distinct allocations instead of collapsing identically', async () => {
+      // Previously, the 100x unit mismatch + off-diagonal Ledoit-Wolf shrinkage caused
+      // momentum and value views to clamp to byte-identical [0.5, 0, 0.5] allocations.
+      // With reconciled daily units and trace-accurate shrinkage, opposing beliefs move weights.
       const mom = await optimizer.optimize(
         SYMBOLS, prices, CONFIG, beliefs({ momentum_12m: 1.0 }, { momentum_12m: 0.8 }),
       );
       const val = await optimizer.optimize(
         SYMBOLS, prices, CONFIG, beliefs({ value_composite: 1.0 }, { value_composite: 0.8 }),
       );
-      expect(weightsOf(mom)).toEqual(weightsOf(val));
+      expect(weightsOf(mom)).not.toEqual(weightsOf(val));
       expect(mom.expectedReturn).not.toBeCloseTo(val.expectedReturn, 9);
     });
 

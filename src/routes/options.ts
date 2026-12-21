@@ -8,6 +8,10 @@ import type { OptionPosition } from '../options/GreeksCalculator.js';
 import { strategyBuilder } from '../options/StrategyBuilder.js';
 import type { StrategyType } from '../options/StrategyBuilder.js';
 import { ivService } from '../options/ImpliedVolatility.js';
+import {
+  computeFnugOptionHedge,
+  type FnugHedgeRequest,
+} from '../options/FactorNeutralHedgeGate.js';
 import { logger } from '../observability/logger.js';
 
 // Minimal shape for Yahoo Finance option contract data
@@ -840,6 +844,35 @@ export async function optionsRoutes(fastify: FastifyInstance, opts: RouteContext
           error: { code: 'INTERNAL_ERROR', message: 'IV analysis failed' },
         });
       }
+    }
+  );
+
+  // POST /api/v1/options/fnug-hedge (FNUG delta-vega null-space hedge gate, arXiv:2612.30542)
+  fastify.post<{ Body: FnugHedgeRequest }>(
+    '/api/v1/options/fnug-hedge',
+    async (request, reply) => {
+      const start = Date.now();
+      const body = request.body;
+      if (!body || !Array.isArray(body.instruments) || body.instruments.length === 0) {
+        return reply.status(400).send({
+          success: false,
+          error: {
+            code: 'VALIDATION_ERROR',
+            message: 'instruments array is required for FNUG factor-neutral hedge gating',
+          },
+        });
+      }
+
+      const report = computeFnugOptionHedge(body);
+      return {
+        success: true,
+        data: report,
+        meta: {
+          timestamp: new Date(),
+          requestId: request.id,
+          latencyMs: Date.now() - start,
+        },
+      };
     }
   );
 }

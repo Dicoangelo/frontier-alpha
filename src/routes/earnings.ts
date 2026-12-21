@@ -1,6 +1,10 @@
 import type { FastifyInstance } from 'fastify';
 import { logger } from '../observability/logger.js';
 import { EarningsOracle } from '../earnings/EarningsOracle.js';
+import {
+  computeEarningsSemanticDispersion,
+  evaluateEarningsIvShift,
+} from '../earnings/EarningsShiftSignals.js';
 import type { APIResponse, EarningsImpactForecast, Price } from '../types/index.js';
 import { BASE_HISTORY_DAYS } from '../factors/historySlice.js';
 
@@ -327,6 +331,51 @@ export async function earningsRoutes(fastify: FastifyInstance, opts: RouteContex
         },
         meta: {
           source,
+          timestamp: new Date(),
+          requestId: request.id,
+          latencyMs: Date.now() - start,
+        },
+      };
+    }
+  );
+
+  // POST /api/v1/earnings/shift-signals (Event-LoRA IV discontinuity + Semantic Dispersion)
+  fastify.post<{
+    Body: {
+      symbol?: string;
+      ordinaryDayIv?: number;
+      earningsEventIv?: number;
+      daysToEarnings?: number;
+      transcriptText?: string;
+    };
+    Reply: APIResponse<unknown>;
+  }>(
+    '/api/v1/earnings/shift-signals',
+    async (request) => {
+      const start = Date.now();
+      const body = request.body || {};
+      const ivShift =
+        body.ordinaryDayIv !== undefined && body.earningsEventIv !== undefined
+          ? evaluateEarningsIvShift(
+              body.symbol || 'UNKNOWN',
+              body.ordinaryDayIv,
+              body.earningsEventIv,
+              body.daysToEarnings ?? 5
+            )
+          : null;
+      const semanticDispersion =
+        typeof body.transcriptText === 'string' && body.transcriptText.trim().length > 0
+          ? computeEarningsSemanticDispersion(body.transcriptText)
+          : null;
+
+      return {
+        success: true,
+        data: {
+          symbol: (body.symbol || 'UNKNOWN').toUpperCase(),
+          ivShift,
+          semanticDispersion,
+        },
+        meta: {
           timestamp: new Date(),
           requestId: request.id,
           latencyMs: Date.now() - start,

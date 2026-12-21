@@ -40,7 +40,12 @@ export type SealSubjectType =
   | 'spectral_radar_snapshot'
   | 'ontario_rails_snapshot'
   | 'ontario_ticket_validation'
-  | 'rn_kernel_report';
+  | 'rn_kernel_report'
+  | 'backtest_leakage_audit'
+  | 'signoff_verdict'
+  | 'martingale_admission'
+  | 'fnug_hedge'
+  | 'apex_paired_receipt';
 
 export interface SealedReceipt {
   sealId: string;

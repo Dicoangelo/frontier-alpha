@@ -99,13 +99,16 @@ export type OptimizationObjective =
   | 'min_volatility' 
   | 'risk_parity' 
   | 'max_return' 
-  | 'target_volatility';
+  | 'target_volatility'
+  | 'isotropic_mv';
 
 export interface OptimizationConfig {
   objective: OptimizationObjective;
   riskFreeRate: number;
   targetVolatility?: number;
   maxTurnover?: number;
+  /** Isotropy regularization lambda >= 0 for 'isotropic_mv' (arXiv:2612.26674). */
+  isotropyLambda?: number;
 }
 
 export interface MonteCarloResult {

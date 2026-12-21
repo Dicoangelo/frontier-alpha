@@ -18,6 +18,10 @@
 import { createHash } from 'node:crypto';
 import { canonicalize } from '../forensics/canonical.js';
 import { issuePreCommitSeal, type PreCommitSealReceipt } from '../cvrf/PolytopeOracle.js';
+import {
+  classifyPhaseJepaModelingRegime,
+  type PhaseJepaModelingRegime,
+} from '../factors/LexiconAnchorTransport.js';
 
 export const SPECTRAL_RADAR_SPEC_VERSION = 'BoundaryCore Spectral Radar v0.5.0';
 export const SPECTRAL_RADAR_ENGINE = 'frontier-alpha-spectral-radar-v0.5';
@@ -120,6 +124,7 @@ export interface SpectralRadarPayload {
   spectralMetrics: {
     eRank: number;
     normalizedEffectiveDim: number;
+    modelingRegime: PhaseJepaModelingRegime;
     principalShare: number;
     spectralConcentration: number;
     cSpec: number;
@@ -1271,6 +1276,7 @@ function buildSpectralRadarPayload(
     spectralMetrics: {
       eRank: roundNum(eRank, 4),
       normalizedEffectiveDim: roundNum(normalizedEffectiveDim, 4),
+      modelingRegime: classifyPhaseJepaModelingRegime(normalizedEffectiveDim),
       principalShare: roundNum(principalShare, 4),
       spectralConcentration: roundNum(spectralConcentration, 4),
       cSpec: roundNum(align.cSpec, 4),

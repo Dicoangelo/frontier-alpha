@@ -6,7 +6,15 @@ import { supabaseAdmin } from '../lib/supabase.js';
 import { PerformanceAttribution } from '../analytics/PerformanceAttribution.js';
 import { provenanceDag } from '../forensics/ProvenanceDag.js';
 import { computeTemporalSaliency } from '../factors/temporalSaliency.js';
-import type { APIResponse, OptimizationConfig, OptimizationResult, Price } from '../types/index.js';
+import {
+  verifyPortfolioBeforeSignOff,
+  type PortfolioSignOffRequest,
+} from '../optimizer/PortfolioSignOffGate.js';
+import {
+  computeFbpaGaps,
+  decomposeFactorsViaLexiconOT,
+} from '../factors/LexiconAnchorTransport.js';
+import type { APIResponse, FactorExposure, OptimizationConfig, OptimizationResult, Price } from '../types/index.js';
 import {
   BASE_HISTORY_DAYS,
   SUPPORTED_WINDOWS,
@@ -1530,6 +1538,79 @@ export async function portfolioRoutes(fastify: FastifyInstance, opts: RouteConte
           error: { code: 'INTERNAL_ERROR', message: 'Failed to revoke share' },
         });
       }
+    }
+  );
+
+  // POST /api/v1/portfolio/verify-signoff (Verify Before You Sign, arXiv:2612.29821)
+  fastify.post<{ Body: PortfolioSignOffRequest; Reply: APIResponse<unknown> }>(
+    '/api/v1/portfolio/verify-signoff',
+    async (request, reply) => {
+      const start = Date.now();
+      const body = request.body;
+      if (!body || typeof body !== 'object' || !body.weights || typeof body.weights !== 'object') {
+        return reply.status(400).send({
+          success: false,
+          error: {
+            code: 'VALIDATION_ERROR',
+            message: 'weights object and cashPct number are required for sign-off verification',
+          },
+        });
+      }
+
+      const report = verifyPortfolioBeforeSignOff(body);
+      return {
+        success: true,
+        data: report,
+        meta: {
+          timestamp: new Date(),
+          requestId: request.id,
+          latencyMs: Date.now() - start,
+        },
+      };
+    }
+  );
+
+  // POST /api/v1/portfolio/lexicon-anchors (LEXICON OT anchors arXiv:2612.23417 + FBPA arXiv:2612.19943)
+  fastify.post<{
+    Body: {
+      exposures?: FactorExposure[];
+      idiosyncraticAlpha?: number;
+      fbpa?: { factProb: number; crowdBeliefProb: number; marketImpliedProb: number };
+    };
+    Reply: APIResponse<unknown>;
+  }>(
+    '/api/v1/portfolio/lexicon-anchors',
+    async (request, reply) => {
+      const start = Date.now();
+      const body = request.body;
+      if (!body || !Array.isArray(body.exposures)) {
+        return reply.status(400).send({
+          success: false,
+          error: {
+            code: 'VALIDATION_ERROR',
+            message: 'exposures array is required for LEXICON anchor decomposition',
+          },
+        });
+      }
+
+      const lexicon = decomposeFactorsViaLexiconOT(
+        body.exposures,
+        undefined,
+        body.idiosyncraticAlpha ?? 0
+      );
+      const fbpa = body.fbpa
+        ? computeFbpaGaps(body.fbpa.factProb, body.fbpa.crowdBeliefProb, body.fbpa.marketImpliedProb)
+        : null;
+
+      return {
+        success: true,
+        data: { lexicon, fbpa },
+        meta: {
+          timestamp: new Date(),
+          requestId: request.id,
+          latencyMs: Date.now() - start,
+        },
+      };
     }
   );
 }

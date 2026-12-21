@@ -13,6 +13,16 @@ import {
   runDeadSalmonFalsificationGate,
 } from '../cvrf/FalsificationGate.js';
 import {
+  computeNonstationaryTauGate,
+  evaluateMartingaleAdmission,
+  type MartingaleAdmissionConfig,
+  type MartingaleRuleCandidate,
+  type NonstationaryTauInput,
+} from '../cvrf/MartingaleAdmission.js';
+import { evaluateKyleMicrostructure } from '../cvrf/KyleImpactGate.js';
+import type { NormalizedOrderBook } from '../cvrf/PolytopeShadowLogger.js';
+import { forensicSeal } from '../forensics/ForensicSeal.js';
+import {
   DEFAULT_CHOKEPOINT_BARBELL,
   closesToReturns,
   computePhase2BRegime,
@@ -1019,6 +1029,110 @@ export async function darwinRoutes(fastify: FastifyInstance, opts: RouteContext)
           },
         });
       }
+    }
+  );
+
+  // POST /api/v1/darwin/admission-audit (Martingale-CEGAR SupFDR + Aldridge Nonstationary Tau Gate)
+  fastify.post<{
+    Body: {
+      candidates?: MartingaleRuleCandidate[];
+      config?: MartingaleAdmissionConfig;
+      tauGate?: NonstationaryTauInput;
+    };
+    Reply: APIResponse<unknown>;
+  }>(
+    '/api/v1/darwin/admission-audit',
+    { preHandler: publicRateLimit },
+    async (request, reply) => {
+      const start = Date.now();
+      const body = request.body;
+      if (!body || !Array.isArray(body.candidates) || body.candidates.length === 0) {
+        return reply.status(400).send({
+          success: false,
+          error: {
+            code: 'VALIDATION_ERROR',
+            message: 'candidates array is required for Martingale-CEGAR admission audit',
+          },
+        });
+      }
+
+      const admission = evaluateMartingaleAdmission(body.candidates, body.config);
+      const tauGate = body.tauGate ? computeNonstationaryTauGate(body.tauGate) : null;
+      const payload = {
+        engine: 'frontier-alpha-martingale-cegar-v1' as const,
+        dryRun: true as const,
+        paperTradingOnly: true as const,
+        ordersPlaced: 0 as const,
+        admission,
+        tauGate,
+        evaluatedAt: new Date().toISOString(),
+      };
+      const seal = forensicSeal.issue('martingale_admission', payload);
+
+      return {
+        success: true,
+        data: { ...payload, seal },
+        meta: {
+          timestamp: new Date(),
+          requestId: request.id,
+          latencyMs: Date.now() - start,
+          paperTradingOnly: true,
+          ordersPlaced: 0,
+          provesByteCommitmentOnly: true,
+          pqcReservedAlg: 'ML-DSA-65',
+        } as APIResponse<unknown>['meta'],
+      };
+    }
+  );
+
+  // POST /api/v1/darwin/kyle-impact (The Missing Response Rule arXiv:2612.19340 + PVSLOB arXiv:2612.31148)
+  fastify.post<{
+    Body: {
+      book?: NormalizedOrderBook;
+      side?: 'BUY' | 'SELL';
+      clipUsd?: number;
+      grossEdgeBps?: number;
+    };
+    Reply: APIResponse<unknown>;
+  }>(
+    '/api/v1/darwin/kyle-impact',
+    { preHandler: publicRateLimit },
+    async (request, reply) => {
+      const start = Date.now();
+      const body = request.body;
+      if (!body || !body.book || !Array.isArray(body.book.bids) || !Array.isArray(body.book.asks)) {
+        return reply.status(400).send({
+          success: false,
+          error: {
+            code: 'VALIDATION_ERROR',
+            message: 'book with bids and asks arrays is required for Kyle impact audit',
+          },
+        });
+      }
+
+      const report = evaluateKyleMicrostructure(
+        body.book,
+        body.side === 'SELL' ? 'SELL' : 'BUY',
+        body.clipUsd ?? 500,
+        body.grossEdgeBps ?? 50
+      );
+
+      return {
+        success: true,
+        data: {
+          ...report,
+          dryRun: true,
+          paperTradingOnly: true,
+          ordersPlaced: 0,
+        },
+        meta: {
+          timestamp: new Date(),
+          requestId: request.id,
+          latencyMs: Date.now() - start,
+          paperTradingOnly: true,
+          ordersPlaced: 0,
+        } as APIResponse<unknown>['meta'],
+      };
     }
   );
 }

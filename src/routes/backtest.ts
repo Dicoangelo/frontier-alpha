@@ -7,6 +7,10 @@
 
 import type { FastifyInstance } from 'fastify';
 import { BacktestRunner, type BacktestRunConfig } from '../backtest/BacktestRunner.js';
+import {
+  runTemporalLeakageAudit,
+  type TemporalLeakageAuditRequest,
+} from '../backtest/TemporalLeakageAuditor.js';
 import { forensicSeal } from '../forensics/ForensicSeal.js';
 import { logger } from '../observability/logger.js';
 import type { APIResponse } from '../types/index.js';
@@ -75,6 +79,31 @@ export async function backtestRoutes(fastify: FastifyInstance, _opts: RouteConte
           },
         });
       }
+    }
+  );
+
+  // POST /api/v1/backtest/leakage-audit (Undated-but-Datable PIT auditor, arXiv:2612.28838)
+  fastify.post<{ Body: TemporalLeakageAuditRequest; Reply: APIResponse<unknown> }>(
+    '/api/v1/backtest/leakage-audit',
+    async (request, reply) => {
+      const start = Date.now();
+      const body = request.body;
+      if (!body || !Array.isArray(body.samples) || body.samples.length === 0) {
+        return reply.status(400).send({
+          success: false,
+          error: {
+            code: 'VALIDATION_ERROR',
+            message: 'samples array is required for temporal leakage auditing',
+          },
+        });
+      }
+
+      const report = runTemporalLeakageAudit(body);
+      return {
+        success: true,
+        data: report,
+        meta: { timestamp: new Date(), requestId: request.id, latencyMs: Date.now() - start },
+      };
     }
   );
 }

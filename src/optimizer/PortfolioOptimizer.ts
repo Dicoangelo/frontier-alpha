@@ -13,6 +13,10 @@ import type {
   Price,
 } from '../types/index.js';
 import { FactorEngine } from '../factors/FactorEngine.js';
+import {
+  analyticalLedoitWolfShrinkage,
+  solveIrmvAllocation,
+} from './IsotropicAllocator.js';
 
 // ============================================================================
 // CVRF BELIEF CONSTRAINTS
@@ -88,6 +92,13 @@ export class PortfolioOptimizer {
         break;
       case 'target_volatility':
         weights = this.targetVolatility(mu, shrunkSigma, config.targetVolatility || 0.15);
+        break;
+      case 'isotropic_mv':
+        weights = solveIrmvAllocation(mu, shrunkSigma, {
+          isotropyLambda: config.isotropyLambda ?? 1.0,
+          dailyRiskFreeRate: config.riskFreeRate / 252,
+          longOnly: true,
+        }).weights;
         break;
       default:
         weights = this.equalWeight(symbols.length);
@@ -315,38 +326,39 @@ export class PortfolioOptimizer {
       if (symbolPrices.length < 60) continue;
 
       let beliefTilt = 0;
-      let totalConfidence = 0;
+      let factorCount = 0;
 
       for (const [factor, beliefWeight] of beliefs.factorWeights) {
-        const confidence = beliefs.factorConfidences.get(factor) ?? 0.5;
+        const confidence = Math.max(0, Math.min(1, beliefs.factorConfidences.get(factor) ?? 0.5));
         // Convert belief weight (0-1) to a directional signal (-0.5 to +0.5)
         const signal = beliefWeight * 2 - 1;
 
-        // Asset-factor alignment: use price momentum as a proxy
-        // Short-horizon momentum for the asset
+        // Asset-factor alignment: convert 60-day cumulative return to DAILY rate
+        // so it matches the daily scale of mu[i] instead of saturating the clamp ~100x early.
         const recentSlice = symbolPrices.slice(-60);
         const startPrice = recentSlice[0]?.close ?? 1;
         const endPrice = recentSlice[recentSlice.length - 1]?.close ?? 1;
-        const assetMomentum = (endPrice - startPrice) / startPrice;
+        const assetDailyMomentum = ((endPrice - startPrice) / startPrice) / 60;
 
         // Factor-aligned assets get a positive tilt, counter-aligned get negative
         const alignment = factor.includes('momentum') || factor.includes('growth')
-          ? assetMomentum
+          ? assetDailyMomentum
           : factor.includes('value') || factor.includes('quality')
-            ? -assetMomentum  // Value tends to be anti-momentum
-            : assetMomentum * 0.5;  // Generic: half-weight alignment
+            ? -assetDailyMomentum  // Value tends to be anti-momentum
+            : assetDailyMomentum * 0.5;  // Generic: half-weight alignment
 
+        // Keep confidence non-cancelling: divide by factor count rather than sum(confidence).
         beliefTilt += signal * alignment * confidence;
-        totalConfidence += confidence;
+        factorCount++;
       }
 
-      if (totalConfidence > 0) {
-        // Scale the tilt: max adjustment is ~50% of the original mean return
-        // Higher aggregate confidence = stronger tilt
-        const tiltStrength = Math.min(totalConfidence / beliefs.factorWeights.size, 1);
-        const maxTilt = Math.abs(mu[i]) * 0.5;
-        const clampedTilt = Math.max(-maxTilt, Math.min(maxTilt, beliefTilt / totalConfidence));
-        adjusted[i] = mu[i] + clampedTilt * tiltStrength;
+      if (factorCount > 0) {
+        const meanDailyTilt = beliefTilt / factorCount;
+        // Soft hyperbolic bound (50% of |mu[i]| floor-guarded at 1bp/day) keeps the
+        // conviction dial strictly monotonic instead of saturating into a binary switch.
+        const maxTilt = Math.max(Math.abs(mu[i]) * 0.5, 1e-4);
+        const boundedTilt = maxTilt * Math.tanh(meanDailyTilt / maxTilt);
+        adjusted[i] = mu[i] + boundedTilt;
       }
     }
 
@@ -458,27 +470,7 @@ export class PortfolioOptimizer {
    * Improves covariance stability for high-dimensional portfolios
    */
   private ledoitWolfShrinkage(sigma: number[][]): number[][] {
-    const n = sigma.length;
-    
-    // Target: diagonal matrix (scaled identity)
-    const mu = sigma.reduce((sum, row) => sum + row.reduce((s, v) => s + v, 0), 0) / (n * n);
-    
-    // Calculate shrinkage intensity (simplified)
-    const delta = 0.2;  // Fixed shrinkage (Ledoit-Wolf optimal is ~0.1-0.3)
-    
-    const shrunk: number[][] = [];
-    for (let i = 0; i < n; i++) {
-      shrunk.push([]);
-      for (let j = 0; j < n; j++) {
-        if (i === j) {
-          shrunk[i].push((1 - delta) * sigma[i][j] + delta * mu);
-        } else {
-          shrunk[i].push((1 - delta) * sigma[i][j]);
-        }
-      }
-    }
-    
-    return shrunk;
+    return analyticalLedoitWolfShrinkage(sigma, 0.2).shrunk;
   }
 
   // ============================================================================

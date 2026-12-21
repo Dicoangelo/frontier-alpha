@@ -70,7 +70,7 @@
     "@types/pino": "^7.0.4",
     "@types/web-push": "^3.6.4",
     "@types/ws": "^8.5.10",
-    "@vercel/node": "^7.0.0",
+    "@vercel/node": "^42.0.1",
     "@vitest/coverage-v8": "^4.1.11",
     "adm-zip": "^0.6.0",
     "concurrently": "^9.2.1",
@@ -80,7 +80,7 @@
     "msw": "^2.12.9",
     "tsx": "^4.7.0",
     "typescript": "^5.3.3",
-    "typescript-eslint": "^8.54.0",
+    "typescript-eslint": "^8.76.0",
     "vitest": "^4.1.11"
   },
   "overrides": {

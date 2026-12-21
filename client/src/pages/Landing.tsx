@@ -106,7 +106,7 @@ export function Landing() {
                 Frontier <span className="text-purple-400">Alpha</span>
               </span>
               <span className="hidden sm:inline-block mono text-[9px] tracking-[0.2em] uppercase px-1.5 py-0.5 rounded border border-purple-400/35 bg-purple-500/15 text-purple-200">
-                v2.0.1
+                v2.1.0
               </span>
             </Link>
 

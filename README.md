@@ -1,12 +1,12 @@
-<img src="https://capsule-render.vercel.app/api?type=waving&height=280&color=0:05070D,50:7B2CFF,100:22D3EE&text=FRONTIER%20ALPHA&fontSize=60&fontColor=ffffff&animation=fadeIn&fontAlignY=38&desc=Cognitive%20Factor%20Intelligence%20%26%20BoundaryCore%20v0.5.0&descSize=18&descAlignY=58&descAlign=50" width="100%" alt="Frontier Alpha v2.0.0 Black Amethyst Banner"/>
+<img src="https://capsule-render.vercel.app/api?type=waving&height=280&color=0:05070D,50:7B2CFF,100:22D3EE&text=FRONTIER%20ALPHA&fontSize=60&fontColor=ffffff&animation=fadeIn&fontAlignY=38&desc=Cognitive%20Factor%20Intelligence%20%26%20BoundaryCore%20v0.8.1&descSize=18&descAlignY=58&descAlign=50" width="100%" alt="Frontier Alpha v2.1.0 Black Amethyst Banner"/>
 
 <div align="center">
 
-<img src="https://readme-typing-svg.demolab.com?font=JetBrains+Mono&weight=600&size=18&duration=3200&pause=1000&color=22D3EE&center=true&vCenter=true&multiline=false&repeat=true&width=760&height=36&lines=76%2B+Quantitative+Factors+%7C+CVRF+Episodic+Beliefs+%7C+BoundaryCore+v0.5.0;Spectral+Contagion+Radar+%7C+Silent+Collapse+Tomography+%7C+Ed25519+ForensicSeal" alt="Frontier Alpha capabilities"/>
+<img src="https://readme-typing-svg.demolab.com?font=JetBrains+Mono&weight=600&size=18&duration=3200&pause=1000&color=22D3EE&center=true&vCenter=true&multiline=false&repeat=true&width=760&height=36&lines=76+Quantitative+Factors+%7C+CVRF+Episodic+Beliefs+%7C+BoundaryCore+v0.8.1;IRMV+Allocator+%7C+Martingale-CEGAR+SupFDR+%7C+Ed25519+ForensicSeal" alt="Frontier Alpha capabilities"/>
 
 <br/>
 
-[![Version 2.0.0](https://img.shields.io/badge/Version-2.0.0-7B2CFF?style=for-the-badge&labelColor=05070D)](CHANGELOG.md)
+[![Version 2.1.0](https://img.shields.io/badge/Version-2.1.0-7B2CFF?style=for-the-badge&labelColor=05070D)](CHANGELOG.md)
 [![Fastify 5.11](https://img.shields.io/badge/Fastify-5.11-22D3EE?style=for-the-badge&logo=fastify&logoColor=white&labelColor=05070D)](package.json)
 [![React 19](https://img.shields.io/badge/React-19-22D3EE?style=for-the-badge&logo=react&logoColor=white&labelColor=05070D)](client/package.json)
 [![TypeScript 5](https://img.shields.io/badge/TypeScript-5-7B2CFF?style=for-the-badge&logo=typescript&logoColor=white&labelColor=05070D)](tsconfig.json)
@@ -15,9 +15,9 @@
 
 <br/>
 
-[![Endpoints 136+](https://img.shields.io/badge/Endpoints-136%2B-7B2CFF?style=for-the-badge&labelColor=05070D)](docs/API.md)
-[![Server Tests 1152+](https://img.shields.io/badge/Server_Tests-1%2C152%2B-22D3EE?style=for-the-badge&labelColor=05070D)](tests)
-[![BoundaryCore v0.5.0](https://img.shields.io/badge/BoundaryCore-v0.5.0-7B2CFF?style=for-the-badge&labelColor=05070D)](https://frontier-alpha.metaventionsai.com/boundary)
+[![Endpoints 148](https://img.shields.io/badge/Endpoints-148-7B2CFF?style=for-the-badge&labelColor=05070D)](docs/API.md)
+[![Vitest Tests 1505](https://img.shields.io/badge/Vitest_Tests-1%2C505-22D3EE?style=for-the-badge&labelColor=05070D)](tests)
+[![BoundaryCore v0.8.1](https://img.shields.io/badge/BoundaryCore-v0.8.1-7B2CFF?style=for-the-badge&labelColor=05070D)](https://frontier-alpha.metaventionsai.com/boundary)
 [![Ed25519 + ML-DSA-65](https://img.shields.io/badge/ForensicSeal-Ed25519_%2B_ML--DSA--65-22D3EE?style=for-the-badge&labelColor=05070D)](src/forensics/ForensicSeal.ts)
 [![Paper Trading](https://img.shields.io/badge/Mode-Paper_Trading_Only-7B2CFF?style=for-the-badge&labelColor=05070D)](https://frontier-alpha.metaventionsai.com/)
 [![License MIT](https://img.shields.io/badge/License-MIT-22D3EE?style=for-the-badge&labelColor=05070D)](LICENSE)
@@ -36,7 +36,7 @@
 
 ## Platform Overview
 
-Frontier Alpha combines three independently verifiable layers in a single TypeScript codebase (`157` server TS files, `34` route modules, `136` static endpoint registrations / `138` live HTTP routes including `/api/v1/boundary/tomography` aliases, `25` client pages, `123` components, `18` Supabase migrations, `1,150+` server Vitest tests, and `314+` client Vitest tests):
+Frontier Alpha combines three independently verifiable layers in a single TypeScript codebase (`176` server TS files, `34` route modules, `148` endpoints, `25` client pages, `123` components, `18` Supabase migrations, `1,200` server Vitest tests, and `305` client Vitest tests = `1,505` total):
 
 1. **Cognitive Factor Intelligence (76+ Factors)**
    - **Factor Engine (`src/factors/FactorEngine.ts`)**: `76` quantitative factor definitions across 6 canonical categories (`style`, `volatility`, `quality`, `sentiment`, `macro`, `sector`), extending Fama-French 5 with technical, valuation, growth, liquidity, earnings, and GICS sector exposures.
@@ -49,7 +49,7 @@ Frontier Alpha combines three independently verifiable layers in a single TypeSc
    - **Dead-Salmon BH-FDR Gate + Crowding Quarantine (`R0 = 0`)**: Benjamini-Hochberg false-discovery gating with permutation decoys, score centering, and pairwise correlation quarantine (`src/cvrf/FalsificationGate.ts`).
    - **Phase 2B BurstinessRegime (`src/cvrf/BurstinessRegime.ts`)**: Causal multiscale HAR-RV volatility and Kim-Jo (`B_n`) shock-burstiness regime switching calibrated on train-only `q90` thresholds over the 9-position Chokepoint Barbell universe.
 
-3. **Metaventions BoundaryCore `v0.5.0` Engine**
+3. **Metaventions BoundaryCore `v0.8.1` & `v2.1.0` Allocation Engine**
    - **Cross-Family Spectral Contagion & Factor Crowding Radar** (`GET`/`POST /api/v1/boundary/spectral-radar`): Pure-TypeScript Jacobi symmetric eigensolver with zero native dependencies, Roy-Vetterli effective rank (`eRank`), Marchenko-Pastur upper bulk edge excursion (`lambda_1 / lambda_+`), cross-family subspace alignment (`C_spec`), RMS Spread Illusion detection, and Unified Rank-per-Dollar leave-one-out pruning (`src/services/spectralRadar.ts`).
    - **Silent Collapse Tomography `v3.0`** (`GET`/`POST /api/v1/boundary/tomography`, legacy alias `/api/v1/darwin/tomography`): Five-sensor decision-plane verification covering `SVDCollapseSensor`, `ConstraintRankAuditor`, `AnchorDriftGuard`, `CompactionLivelockGuard` (`MAST-4`), and `MissionFileGate`, emitting canonical `resource_sink_span` digests (`src/cvrf/SilentCollapseTomography.ts`).
    - **POLYTOPE-ORACLE Live L2 Executable-Depth Shadow Ledger v2 & Ontario CSA/CIRO 91-307 Paper Rails** (`GET /api/v1/darwin/shadow-ledger`, `POST /api/v1/darwin/shadow-ledger/scan`, `OntarioMarketAdapter.ts`): Strictly read-only Polymarket and Kalshi CLOB microstructure auditor (`$0` risked, `0` orders placed) plus Ontario CSA/CIRO 91-307 paper-rail guardrails normalizing venue book sort order, exact quadratic taker fee curves, binary duality asks, and cross-venue wording basis traps (`src/cvrf/PolytopeShadowLogger.ts`, `src/cvrf/OntarioMarketAdapter.ts`).
@@ -96,7 +96,7 @@ The response reports `valid: true`, `signedByThisServer: true` (when signed by t
 
 ```mermaid
 flowchart TB
-    subgraph PLATFORM["Frontier Alpha v2.0.0 Platform"]
+    subgraph PLATFORM["Frontier Alpha v2.1.0 Platform"]
         direction TB
 
         subgraph CLIENT["Interface Layer (React 19 + Vite 7 + Tailwind 4)"]
@@ -109,12 +109,12 @@ flowchart TB
 
         subgraph SERVER["API Layer (Fastify 5.11 + Node 20)"]
             direction LR
-            ROUTES["34 Route Modules\n(136 Static / 138 Live Routes)"]
+            ROUTES["34 Route Modules\n(148 API Endpoints)"]
             FACTOR_ENG["Factor Engine\n(76 Quantitative Factors)"]
             EXPLAIN["Cognitive Explainer\n(DeepSeek / OpenAI / Template)"]
         end
 
-        subgraph IMMUNE["CVRF and BoundaryCore v0.5.0"]
+        subgraph IMMUNE["CVRF and BoundaryCore v0.8.1"]
             direction LR
             SPECTRAL["Spectral Contagion Radar\n(Jacobi, eRank, MP, C_spec)"]
             TOMO["Silent Collapse Tomography\n(5-Sensor Decision Plane)"]
@@ -164,18 +164,18 @@ flowchart TB
 
 | Metric | Value | Source |
 |---|---|---|
-| Package version | `2.0.0` | `package.json`, `client/package.json` |
-| Server TypeScript files | `157` (`149` non-test + `8` in-source tests) | `schemas/arch.json` |
+| Package version | `2.1.0` | `package.json`, `client/package.json` |
+| Server TypeScript files | `176` (`159` non-test + `17` in-source tests) | `schemas/arch.json` |
 | Fastify route modules | `34` | `src/routes/*.ts` |
-| API endpoints | `136` static registrations (`138` live HTTP routes incl. `/boundary/tomography` aliases) | `src/routes/*.ts` |
+| API endpoints | `148` endpoints | `schemas/arch.json`, `src/routes/*.ts` |
 | Vercel serverless entry files | `4` (`api/fastify.ts`, `api/openapi.ts`, `api/docs.ts`, `api/edge/quotes.ts`) | `api/` |
 | Supabase SQL migrations | `18` | `supabase/migrations/` |
 | Health integration probes | `15` | `src/routes/health.ts` |
 | Client pages / routes | `25` pages / `29` static `<Route>` declarations (incl. public `/boundary` and `/radar`) | `client/src/pages/`, `client/src/App.tsx` |
 | Client components | `123` non-test `.tsx` components | `client/src/components/` |
 | Zustand stores / hooks / API modules | `6` stores / `17` hooks / `10` API modules | `client/src/` |
-| Server Vitest suite | `79` default files (`1,152` tests) | `vitest.config.ts` |
-| Client Vitest suite | `34` test files (`314` tests) | `client/src/` |
+| Server Vitest suite | `75` test files + `17` in-source test files (`1,200` tests) | `schemas/arch.json`, `vitest.config.ts` |
+| Client Vitest suite | `34` test files (`305` tests) | `client/src/` |
 
 Run `npm run arch:check` to verify structural metrics against `schemas/arch.json`.
 
@@ -241,8 +241,9 @@ npm run db:migrate      # Push Supabase SQL migrations
 | **Zero-Upload Browser Auditor** | [`hq.metaventionsai.com/audit`](https://hq.metaventionsai.com/audit) | Client-side receipt and spectral audit tool with zero server upload |
 | **Horizon** | [`horizon.metaventionsai.com`](https://horizon.metaventionsai.com) | Research radar and long-horizon intelligence workspace |
 | **Darwin Immune Console** | [`darwin.metaventionsai.com`](https://darwin.metaventionsai.com) | Live chokepoint barbell and regime monitoring interface |
-| **meta-vengine** | [`Dicoangelo/meta-vengine`](https://github.com/Dicoangelo/meta-vengine) | `mlock-lease v0.3.0` memory-locking and runtime governance crate |
-| **darwin-immune-compiler** | [`Dicoangelo/darwin-immune-compiler`](https://github.com/Dicoangelo/darwin-immune-compiler) | `BoundaryCore v0.5.0` spectral crowding and immune verification compiler |
+| **meta-vengine** | [`Dicoangelo/meta-vengine`](https://github.com/Dicoangelo/meta-vengine) | `mlock-lease v0.3.1` memory-locking proxy and repo firewall |
+| **darwin-immune-compiler** | [`Dicoangelo/darwin-immune-compiler`](https://github.com/Dicoangelo/darwin-immune-compiler) | `BoundaryCore v0.8.1` spectral crowding and immune verification compiler (`10.5281/zenodo.25546561`) |
+| **harness-index** | [`index.metaventionsai.com`](https://index.metaventionsai.com) | Ed25519-signed agent harness index (`v0.3.1`, 78 specs, 414 edges, `10.5281/zenodo.25546563`) |
 
 ---
 
@@ -250,10 +251,10 @@ npm run db:migrate      # Push Supabase SQL migrations
 
 | Document | Purpose |
 |---|---|
-| [ARCHITECTURE.md](ARCHITECTURE.md) | Verified `v2.0.0` technical architecture, route table, auth lifecycle, and migrations |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | Verified technical architecture, route table, auth lifecycle, and migrations |
 | [DESIGN-SYSTEM.md](DESIGN-SYSTEM.md) | Black Amethyst Obsidian and Quartz Light CSS tokens, WCAG contrast notes, and component patterns |
-| [ROADMAP.md](ROADMAP.md) | Completed milestones through `v2.0.0` and forward engineering queue |
-| [CHANGELOG.md](CHANGELOG.md) | Full release history through `[2.0.0] - 2026-12-19` |
+| [ROADMAP.md](ROADMAP.md) | Completed milestones through `v2.1.0` and forward engineering queue |
+| [CHANGELOG.md](CHANGELOG.md) | Full release history through `v2.1.0` |
 | [docs/API.md](docs/API.md) | Complete REST, WebSocket, BoundaryCore, Darwin, and ForensicSeal endpoint reference |
 | [docs/DEVELOPER.md](docs/DEVELOPER.md) | Local development, testing, migrations, and deployment workflow |
 | [docs/USER_GUIDE.md](docs/USER_GUIDE.md) | End-user guide covering factors, CVRF, BoundaryCore, and PWA install |

@@ -151,19 +151,37 @@ export async function getRecentEpisodes(
     return data.map(ep => dbToEpisode(ep, []));
   }
 
-  // Load decisions for each episode
-  const episodes: Episode[] = [];
-  for (const ep of data) {
-    const { data: decisions } = await supabaseAdmin
-      .from('cvrf_decisions')
-      .select('*')
-      .eq('episode_id', ep.id)
-      .order('timestamp', { ascending: true });
+  // Load decisions for all episodes in one batched query (was one query per
+  // episode, an N+1 that the 15-minute synthetic monitor multiplied on every
+  // cold start). Pages past PostgREST's default 1000-row cap.
+  const episodeIds = data.map(ep => ep.id);
+  const decisionsByEpisode = new Map<string, DBDecision[]>();
+  if (episodeIds.length > 0) {
+    const pageSize = 1000;
+    for (let from = 0; ; from += pageSize) {
+      const { data: page, error: decisionsError } = await supabaseAdmin
+        .from('cvrf_decisions')
+        .select('*')
+        .in('episode_id', episodeIds)
+        .order('timestamp', { ascending: true })
+        .order('id', { ascending: true })
+        .range(from, from + pageSize - 1);
 
-    episodes.push(dbToEpisode(ep, decisions || []));
+      if (decisionsError || !page || page.length === 0) {
+        break;
+      }
+      for (const decision of page as DBDecision[]) {
+        const list = decisionsByEpisode.get(decision.episode_id);
+        if (list) list.push(decision);
+        else decisionsByEpisode.set(decision.episode_id, [decision]);
+      }
+      if (page.length < pageSize) {
+        break;
+      }
+    }
   }
 
-  return episodes;
+  return data.map(ep => dbToEpisode(ep, decisionsByEpisode.get(ep.id) || []));
 }
 
 export async function getCompletedEpisodesCount(
